@@ -218,3 +218,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# BudgetBuddy project-specific exclusions
+.env
+.env.*
+!.env.example
+*.sqlite3
+db.sqlite3
+.venv/
+venv/
+env/
+node_modules/
+dist/
+staticfiles/
+media/
