@@ -1,183 +1,208 @@
 # BudgetBuddy — Personal Budget Planning & Expense Management Platform
 
-BudgetBuddy is a commercial-grade, full-stack personal finance web application built with **React**, **Vite**, **Tailwind CSS**, **Python**, and **Django REST Framework**.
+A full-stack personal finance web application built with **React, Vite, Tailwind CSS, Python, and Django REST Framework**. BudgetBuddy helps users track income and expenses, manage budgets, monitor savings goals, and analyze their financial activity.
+
+**Project:** Infosys Internship Project  
+**Developer:** Ramagiri Chakravardhan  
+**GitHub:** [Chakravardhan333](https://github.com/Chakravardhan333)
 
 ---
 
-## 1. System Architecture & Tech Stack
+## Table of Contents
 
+- [Overview](#overview)
+- [Developer Details](#developer-details)
+- [System Architecture](#system-architecture)
+- [Technology Stack](#technology-stack)
+- [Key Features](#key-features)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Testing](#testing)
+- [Production Deployment](#production-deployment)
+- [Future Enhancements](#future-enhancements)
+
+## Overview
+
+BudgetBuddy provides a centralized platform for organizing personal finances through an interactive web interface and a RESTful backend API. It combines transaction management, budgeting, savings tracking, and financial reporting in one application.
+
+## Developer Details
+
+| Field | Details |
+|---|---|
+| Developer | Ramagiri Chakravardhan |
+| Degree | B.Tech — Electronics and Communication Engineering |
+| University | Mohan Babu University, Tirupati |
+| Graduation Batch | 2027 |
+| GitHub Profile | [Chakravardhan333](https://github.com/Chakravardhan333) |
+| Contribution Branch | `chakravardhan-budgetbuddy` |
+
+## System Architecture
+
+```text
+┌──────────────────────────────────────┐
+│           Frontend Client            │
+│       React + Vite + Tailwind        │
+│    React Router + Recharts + Axios   │
+└──────────────────┬───────────────────┘
+                   │
+                   │ REST API + JWT
+                   ▼
+┌──────────────────────────────────────┐
+│            Backend API               │
+│       Python + Django REST           │
+│       Framework + SimpleJWT          │
+│       ReportLab + OpenPyXL           │
+└──────────────────┬───────────────────┘
+                   │
+                   │ Django ORM
+                   ▼
+┌──────────────────────────────────────┐
+│             Database                 │
+│         SQLite / PostgreSQL          │
+└──────────────────────────────────────┘
 ```
-                        +-----------------------------------------+
-                        |        CLIENT APPLICATION (Vercel)      |
-                        |   React 19 + Vite + Tailwind CSS        |
-                        |   React Router v7 + Recharts + Axios    |
-                        +--------------------+--------------------+
-                                             |
-                                             | REST API (HTTP + JWT)
-                                             v
-                        +-----------------------------------------+
-                        |       BACKEND API SERVER (Render)       |
-                        |   Django 5.2 + Django REST Framework    |
-                        |   SimpleJWT (Bearer Authentication)     |
-                        |   ReportLab (PDF) + OpenPyXL (Excel)    |
-                        +--------------------+--------------------+
-                                             |
-                                             | ORM Database Access
-                                             v
-                        +-----------------------------------------+
-                        |             DATA STORAGE                |
-                        |   Development: SQLite                   |
-                        |   Production:  PostgreSQL               |
-                        +-----------------------------------------+
+
+*Deployment targets: Vercel for the frontend and Render for the backend, when configured.*
+
+## Technology Stack
+
+**Frontend**
+- React
+- Vite
+- Tailwind CSS
+- React Router
+- Recharts
+- Axios
+
+**Backend**
+- Python
+- Django
+- Django REST Framework
+- SimpleJWT for token-based authentication
+
+**Database and Reporting**
+- SQLite for local development
+- PostgreSQL for production, when configured
+- ReportLab for PDF generation
+- OpenPyXL for Excel exports
+
+**Development Tools**
+- Git and GitHub
+- Cursor / Visual Studio Code
+- npm and Python virtual environments
+
+## Key Features
+
+### 1. Authentication and User Management
+- User registration and login
+- JWT-based authentication and token refresh
+- User profile management and access control
+
+### 2. Expense Management
+- Create, view, update, and delete expense records
+- Organize expenses by category and date
+- Filter and search transaction records
+
+### 3. Income Tracking
+- Record income from different sources
+- Review income history and transaction details
+
+### 4. Budget Planning
+- Set monthly budgets
+- Monitor spending against budget limits
+- Track remaining balances and spending utilization
+
+### 5. Savings Goals
+- Define savings targets and deadlines
+- Track contributions and goal progress
+
+### 6. Financial Analytics
+- Visualize income and expenses
+- Review category-wise spending
+- Understand cash flow and savings trends
+
+### 7. Financial Reports
+- Generate PDF financial reports
+- Export transaction and financial data to Excel
+
+### 8. Notifications and Administration
+- Budget threshold alerts and savings milestone notifications
+- Administrative tools and user management, where implemented
+
+## Project Structure
+
+```text
+BudgetBuddy-AI-Tool/
+├── backend/
+│   ├── manage.py
+│   ├── requirements.txt
+│   ├── budgetbuddy_core/
+│   ├── accounts/
+│   ├── transactions/
+│   ├── reports/
+│   └── ...
+├── frontend/
+│   ├── package.json
+│   ├── src/
+│   ├── public/
+│   └── ...
+├── .gitignore
+├── LICENSE
+└── README.md
 ```
 
----
+*The listed Django apps are examples of the expected structure; adjust them to match the actual repository.*
 
-## 2. Implemented Capabilities
-
-1. **User Authentication & Authorization**:
-   - Secure registration, login, logout, and token refresh using SimpleJWT.
-   - Strict data isolation: every database query is filtered by `request.user`.
-   - Three distinct user roles: **Student**, **Premium User**, and **Admin**.
-2. **Personalized User Profiles**:
-   - Multi-currency support (`USD $`, `EUR €`, `INR ₹`, `GBP £`, `CAD C$`, `AUD A$`).
-   - Profile information editing, contact details, bio, and password updates.
-3. **Expense Management**:
-   - Full CRUD operations: record, view, filter by category/period, search by description, and delete.
-   - Support for payment methods (*Card, Cash, UPI, Bank Transfer*).
-4. **Income Tracking**:
-   - Full CRUD operations: record inflows, filter by source (*Salary, Scholarship, Freelance, Pocket Money, Family Support*).
-5. **Unified Transaction Ledger**:
-   - Consolidated debit and credit view sorted chronologically with print and filter support.
-6. **Smart Monthly Budgets**:
-   - Overall monthly limits and category-specific caps (*Food, Travel, Bills, etc.*).
-   - Real-time spending utilization percentage and remaining cushion calculations.
-7. **Savings Goals Management**:
-   - Target amounts, deadlines, and visual progress bars.
-   - Atomic contribution logging with automatic milestone status updates.
-8. **Financial Analytics**:
-   - Real-time **Recharts** visualizations: Cash Inflow vs Outflow bar charts, and Category Outlay distribution donut charts.
-   - Automated monthly savings rate and cash flow ratio calculations.
-9. **Tax-Ready Financial Reports**:
-   - **PDF Generation**: Formatted statements using ReportLab with executive summaries, category aggregates, and transaction tables.
-   - **Excel XLSX Generation**: Multi-sheet workbooks using OpenPyXL with auto-adjusted column widths and numeric cells.
-10. **In-App Notifications**:
-    - Automated threshold warnings when spending reaches 80% or 100% of budget caps.
-    - Savings milestone alerts (50% and 100% achieved).
-    - Intelligent deduplication preventing repeated alerts.
-    - Unread count badge on navigation bell.
-11. **System Administration**:
-    - Privileged administrative portal with tenant metrics, user audit tables, and health status.
-
----
-
-## 3. Quick Start (Local Development)
+## Getting Started
 
 ### Prerequisites
-- Node.js `v20+` or `v24+` with npm
-- Python `3.11+`, `3.12+`, `3.13+`, or `3.14+`
 
-### Step 1: Start Backend Server
-```powershell
-# Open terminal in project root
-cd backend
+- Python 3.11 or a compatible version supported by the project
+- Node.js and npm
+- Git
 
-# Activate Python virtual environment
-.venv\Scripts\activate
+### 1. Clone the Repository
 
-# Install dependencies (if not already installed)
-pip install -r requirements.txt
-
-# Run database migrations
-python manage.py migrate
-
-# Seed demonstration accounts and initial transactions
-python manage.py seed_users
-python manage.py seed_financial_data
-
-# Start development server on port 8000
-python manage.py runserver 127.0.0.1:8000
+```bash
+git clone https://github.com/springboardmentor184-png/BudgetBuddy-AI-Tool.git
+cd BudgetBuddy-AI-Tool
 ```
-Backend will be available at: `http://127.0.0.1:8000/`
 
----
+### 2. Configure the Backend
 
-### Step 2: Start Frontend Server
+Open a terminal at the project root:
+
 ```powershell
-# Open a second terminal in project root
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
+
+The backend development server runs at:
+
+`http://127.0.0.1:8000/`
+
+### 3. Configure the Frontend
+
+Open a second terminal at the project root:
+
+```powershell
 cd frontend
-
-# Install npm dependencies
 npm install
-
-# Start Vite dev server on port 5173
 npm run dev
 ```
-Frontend will be available at: `http://localhost:5173/`
 
----
+Open the URL displayed by Vite, usually:
 
-## 4. Demonstration Accounts
+`http://localhost:5173/`
 
-The database comes pre-seeded with three ready-to-test accounts:
+Keep both servers running while using the application locally.
 
-| Role | Username | Password | Purpose |
-|---|---|---|---|
-| **Student** | `demo_student` | `BudgetBuddy123!` | Pre-seeded with realistic student expenses, income, budget, and goals |
-| **Premium** | `demo_premium` | `BudgetBuddy123!` | Multi-currency and premium tier |
-| **Admin** | `admin` | `BudgetBuddyAdmin123!` | Access to `/admin-portal` and system monitoring |
+## Testing
 
-*(You can also click the quick-fill buttons on the [Login Page](http://localhost:5173/login) to log in instantly!)*
+### Backend Tests
 
----
-
-## 5. Automated Test Suite
-
-Run all automated unit and integration tests covering Authentication, Transactions, Budgets, Savings Goals, PDF/Excel Reports, and Notifications:
-
-```powershell
-cd backend
-.venv\Scripts\python.exe manage.py test accounts transactions reports notifications budgetbuddy_core
-```
-
-To test the frontend production bundle:
-```powershell
-cd frontend
-npm run build
-```
-
----
-
-## 6. Production Deployment Instructions
-
-### Frontend (Vercel)
-1. Push project to your GitHub repository.
-2. Log in to [Vercel](https://vercel.com) and click **Add New Project**.
-3. Select your repository and configure:
-   - **Root Directory**: `frontend`
-   - **Framework Preset**: Vite
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-4. Add Environment Variable:
-   - `VITE_API_URL`: `https://your-backend.onrender.com/api`
-5. Click **Deploy**. Vercel will use `vercel.json` for seamless client-side SPA routing.
-
-### Backend (Render)
-1. Log in to [Render](https://render.com) and create a **PostgreSQL Database**:
-   - Note the **Internal Database URL** or **External Database URL**.
-2. Create a new **Web Service**:
-   - **Root Directory**: `backend`
-   - **Runtime**: Python 3
-   - **Build Command**: `./build.sh`
-   - **Start Command**: `gunicorn budgetbuddy_core.wsgi:application`
-3. Configure Environment Variables in Render:
-   - `DATABASE_URL`: `postgresql://user:password@host:port/database`
-   - `SECRET_KEY`: `<generate-a-strong-secret-key>`
-   - `DEBUG`: `False`
-   - `ALLOWED_HOSTS`: `.onrender.com`
-   - `CORS_ALLOWED_ORIGINS`: `https://your-frontend.vercel.app`
-   - `EMAIL_BACKEND`: `django.core.mail.backends.smtp.EmailBackend` (Optional)
-   - `EMAIL_HOST`: `smtp.sendgrid.net` (Optional)
-   - `EMAIL_HOST_USER`: `apikey` (Optional)
-   - `EMAIL_HOST_PASSWORD`: `<your-sendgrid-api-key>` (Optional)
-4. Deploy the service. Your backend API will be live with automatic HTTPS and PostgreSQL database migrations applied.
+Run the test suite from
