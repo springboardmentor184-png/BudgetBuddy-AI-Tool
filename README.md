@@ -63,7 +63,7 @@ BudgetBuddy-AI-Tool/
 
 ## How to Run the Backend
 
-Open a terminal in the repository root and run:
+Open a terminal in the repository root and run these commands one by one:
 
 ```powershell
 cd backend
@@ -75,6 +75,7 @@ python manage.py runserver
 ```
 
 Backend URL: `http://127.0.0.1:8000/`
+
 
 ## How to Run the Frontend
 
