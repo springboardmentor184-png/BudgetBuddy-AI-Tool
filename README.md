@@ -10,7 +10,7 @@ BudgetBuddy is a full-stack personal budget planning and expense management plat
 - **Backend:** Python, Django, Django REST Framework
 - **Database:** SQLite
 - **Authentication:** JWT using SimpleJWT
-- **Development Tools:** Visual Studio Code, PowerShell, Git, GitHub
+- **Development Tools:** Visual Studio Code, PowerShell, Git, GitHub.
 
 ## Main Modules
 
