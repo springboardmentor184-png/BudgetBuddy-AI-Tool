@@ -218,3 +218,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Frontend dependencies
+frontend/node_modules/
+
+# Build files
+frontend/dist/
+
+# Python environment
+backend/.venv/
+backend/venv/
+__pycache__/
+*.pyc
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+# Vite cache
+frontend/.vite/
+backend/staticfiles/
