@@ -16,4 +16,18 @@ urlpatterns = [
 
     # budget
     path('api/', include('budgets.urls')),
+    
+    # goals
+    path('api/', include('goals.urls')),
+
+    # notifications
+    path('api/', include('notifications.urls')),
+
+    # analytics
+    path('api/', include('analytics.urls')),
+
+    # reports
+    path('api/', include('reports.urls')),
+
+    
 ]

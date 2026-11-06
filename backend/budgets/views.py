@@ -2,6 +2,7 @@ from rest_framework import viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 
+from notifications.utils import check_budget_alerts, clear_budget_alerts
 from .models import Budget
 from .serializers import BudgetSerializer
 
@@ -37,4 +38,11 @@ class BudgetViewSet(viewsets.ModelViewSet):
         if already.exists():
             raise ValidationError("A budget already exists for this category and month")
 
-        serializer.save(user=self.request.user)
+        budget = serializer.save(user=self.request.user)
+        check_budget_alerts(self.request.user, budget.month, budget.year)
+
+    def perform_update(self, serializer):
+        budget = serializer.save()
+        # the limit may have changed, so old alerts are removed and checked again
+        clear_budget_alerts(budget)
+        check_budget_alerts(self.request.user, budget.month, budget.year)

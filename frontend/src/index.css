@@ -21,7 +21,7 @@ h2 { margin-top: 0; color: #0f766e; }
   padding: 12px 30px;
 }
 .logo { margin: 0; font-size: 20px; color: white; }
-.links { display: flex; gap: 6px; }
+.links { display: flex; gap: 6px; flex-wrap: wrap; }
 .links a {
   color: #ccfbf1;
   text-decoration: none;
@@ -207,3 +207,86 @@ th, td { text-align: left; padding: 10px; border-bottom: 1px solid #e5e7eb; }
 @media (max-width: 750px) {
   .grid2 { grid-template-columns: 1fr; }
 }
+/* savings goals */
+.goal {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 15px;
+}
+.done-text { color: #16a34a; font-weight: 600; margin: 0 0 8px; }
+/* notification bell */
+.bell-box { position: relative; }
+.bell {
+  width: auto;
+  background: transparent;
+  font-size: 20px;
+  padding: 4px 10px;
+  position: relative;
+}
+.bell:hover { background: rgba(255, 255, 255, 0.15); }
+.badge {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  background: #ef4444;
+  color: white;
+  font-size: 11px;
+  border-radius: 10px;
+  padding: 1px 6px;
+}
+.dropdown {
+  position: absolute;
+  right: 0;
+  top: 44px;
+  width: 330px;
+  max-height: 380px;
+  overflow-y: auto;
+  background: white;
+  color: #1f2937;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  z-index: 50;
+}
+.dd-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.dd-head b { color: #0f766e; }
+.link-btn {
+  width: auto;
+  background: transparent;
+  color: #0f766e;
+  padding: 0;
+  font-size: 13px;
+}
+.link-btn:hover { background: transparent; text-decoration: underline; }
+.note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  border-bottom: 1px solid #f3f4f6;
+  cursor: pointer;
+}
+.note.unread { background: #f0fdfa; }
+.note-text { flex: 1; }
+.note-text p { margin: 0 0 3px; font-size: 14px; }
+.note-text small { color: #6b7280; }
+.del {
+  width: auto;
+  padding: 0 6px;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 18px;
+}
+.del:hover { background: transparent; color: #dc2626; }
+.empty { padding: 16px; margin: 0; color: #6b7280; }
+/* reports page */
+.excel { background: #16a34a; }
+.excel:hover { background: #15803d; }
+.report-msg { color: #0f766e; font-weight: 600; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }

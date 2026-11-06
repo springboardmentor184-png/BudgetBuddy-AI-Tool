@@ -1,15 +1,16 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import NotificationBell from "./NotificationBell";
 
 // top bar that is shown on every page after login
-export default function Layout() {
+function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  function handleLogout() {
     logout();
     navigate("/login");
-  };
+  }
 
   return (
     <div>
@@ -22,9 +23,13 @@ export default function Layout() {
           <NavLink to="/expenses">Expenses</NavLink>
           <NavLink to="/income">Income</NavLink>
           <NavLink to="/budgets">Budgets</NavLink>
+          <NavLink to="/goals">Goals</NavLink>
+          <NavLink to="/analytics">Analytics</NavLink>
+          <NavLink to="/reports">Reports</NavLink>
         </div>
 
         <div className="user">
+          <NotificationBell />
           <span>Hi, {user.username}</span>
           <button className="logout" onClick={handleLogout}>Logout</button>
         </div>
@@ -36,3 +41,4 @@ export default function Layout() {
     </div>
   );
 }
+export default Layout;

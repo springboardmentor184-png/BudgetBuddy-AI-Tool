@@ -44,6 +44,11 @@ INSTALLED_APPS = [
     'expenses',
     'incomes',
     'budgets',
+    'goals',
+    'notifications',
+    'analytics',
+    'reports',
+    
     
 ]
 
