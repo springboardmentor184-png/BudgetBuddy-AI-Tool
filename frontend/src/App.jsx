@@ -14,7 +14,7 @@ import {
   Menu,
   Plus,
 } from "lucide-react";
-import { financeApi, notificationsApi } from "./api";
+import { authApi, financeApi, notificationsApi } from "./api";
 import { useAuth } from "./auth/AuthContext";
 import DashboardTab from "./components/DashboardTab";
 import TransactionsTab from "./components/TransactionsTab";
@@ -29,7 +29,7 @@ import NotificationsModal from "./components/NotificationsModal";
 export function AuthView() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState("login");
+  const [mode, setMode] = useState("login"); // "login" | "register" | "forgot"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -37,6 +37,55 @@ export function AuthView() {
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
+
+  // Password Reset State
+  const [resetStep, setResetStep] = useState(1);
+  const [resetCode, setResetCode] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+
+  async function handleRequestReset(e) {
+    e.preventDefault();
+    setError("");
+    setStatusMessage("");
+    if (!email) {
+      setError("Please provide your registered email address.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await authApi.requestPasswordResetOtp(email);
+      setStatusMessage(res.detail || "A 6-digit password reset code has been sent to your email.");
+      setResetStep(2);
+    } catch (err) {
+      setError(err.response?.data?.error || err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVerifyReset(e) {
+    e.preventDefault();
+    setError("");
+    setStatusMessage("");
+    if (resetNewPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await authApi.verifyPasswordResetOtp(email, resetCode, resetNewPassword);
+      setStatusMessage(res.detail || "Password reset successful! You can now log in.");
+      setPassword(resetNewPassword);
+      setMode("login");
+      setResetStep(1);
+    } catch (err) {
+      const errData = err.response?.data?.error;
+      setError(Array.isArray(errData) ? errData.join(" ") : errData || err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -112,79 +161,195 @@ export function AuthView() {
         </div>
 
         <h3 style={{ fontSize: "18px", marginBottom: "4px" }}>
-          {mode === "login" ? "Sign In to Your Workspace" : "Create Student Account"}
+          {mode === "login"
+            ? "Sign In to Your Workspace"
+            : mode === "register"
+            ? "Create Student Account"
+            : "Reset Account Password"}
         </h3>
         <p style={{ fontSize: "13px", color: "var(--text-dim)", marginBottom: "20px" }}>
           {mode === "login"
             ? "Enter your credentials or test with one-click demo profiles."
-            : "Begin managing your pocket money and savings goals today."}
+            : mode === "register"
+            ? "Begin managing your pocket money and savings goals today."
+            : resetStep === 1
+            ? "Enter your email address to receive a secure 6-digit reset code."
+            : "Enter the 6-digit OTP code sent to your email and your new password."}
         </p>
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          {mode === "register" && (
+        {statusMessage && (
+          <div style={{ padding: "10px 14px", background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.3)", borderRadius: "6px", color: "var(--success)", fontSize: "12px", marginBottom: "14px" }}>
+            {statusMessage}
+          </div>
+        )}
+
+        {mode === "forgot" ? (
+          resetStep === 1 ? (
+            <form onSubmit={handleRequestReset} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div className="form-group">
+                <label>Email Address</label>
+                <input
+                  type="email"
+                  required
+                  className="form-control"
+                  placeholder="student@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+
+              {error && <p style={{ color: "var(--danger)", fontSize: "12px" }}>{error}</p>}
+
+              <button type="submit" disabled={busy} className="btn btn-primary" style={{ width: "100%", marginTop: "6px" }}>
+                {busy ? "Sending Code..." : "Send Reset Code"}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyReset} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div className="form-group">
+                <label>Target Account Email</label>
+                <input
+                  type="email"
+                  disabled
+                  className="form-control"
+                  value={email}
+                  style={{ opacity: 0.7, cursor: "not-allowed" }}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>6-Digit Verification Code (OTP)</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  className="form-control"
+                  placeholder="123456"
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value)}
+                  style={{ letterSpacing: "4px", fontSize: "16px", fontWeight: "700" }}
+                />
+                <span style={{ fontSize: "11px", color: "var(--text-dim)" }}>
+                  Check your inbox (or terminal console). Code is valid for 10 minutes.
+                </span>
+              </div>
+
+              <div className="form-group">
+                <label>New Password</label>
+                <input
+                  type="password"
+                  required
+                  className="form-control"
+                  placeholder="At least 8 characters"
+                  value={resetNewPassword}
+                  onChange={(e) => setResetNewPassword(e.target.value)}
+                />
+              </div>
+
+              {error && <p style={{ color: "var(--danger)", fontSize: "12px" }}>{error}</p>}
+
+              <button type="submit" disabled={busy} className="btn btn-primary" style={{ width: "100%", marginTop: "6px" }}>
+                {busy ? "Updating..." : "Reset Password"}
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleRequestReset}
+                style={{ background: "none", border: "none", color: "var(--text-dim)", fontSize: "12px", cursor: "pointer", textAlign: "center" }}
+              >
+                Didn't receive code? Resend OTP
+              </button>
+            </form>
+          )
+        ) : (
+          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            {mode === "register" && (
+              <div className="form-group">
+                <label>Full Name</label>
+                <input
+                  type="text"
+                  required
+                  className="form-control"
+                  placeholder="e.g. Aarav Sharma"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+                {fieldErrors.full_name?.map((message) => <p key={message} className="field-error">{message}</p>)}
+              </div>
+            )}
+
             <div className="form-group">
-              <label>Full Name</label>
+              <label>Email Address</label>
               <input
-                type="text"
+                type="email"
                 required
                 className="form-control"
-                placeholder="e.g. Aarav Sharma"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                placeholder="student@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
-              {fieldErrors.full_name?.map((message) => <p key={message} className="field-error">{message}</p>)}
+              {fieldErrors.email?.map((message) => <p key={message} className="field-error">{message}</p>)}
             </div>
-          )}
 
-          <div className="form-group">
-            <label>Email Address</label>
-            <input
-              type="email"
-              required
-              className="form-control"
-              placeholder="student@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            {fieldErrors.email?.map((message) => <p key={message} className="field-error">{message}</p>)}
-          </div>
+            <div className="form-group">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <label>Password</label>
+                {mode === "login" && (
+                  <button
+                    type="button"
+                    onClick={() => { setMode("forgot"); setResetStep(1); setError(""); setStatusMessage(""); }}
+                    style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "12px", cursor: "pointer", padding: 0 }}
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <div className="password-field">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                className="form-control"
+                placeholder="At least 8 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button type="button" className="password-toggle" onClick={() => setShowPassword((value) => !value)}>
+                {showPassword ? "Hide" : "Show"}
+              </button>
+              </div>
+              <p style={{ color: "var(--text-dim)", fontSize: "11px", marginTop: "5px" }}>
+                Use at least 8 characters.
+              </p>
+              {fieldErrors.password?.map((message) => <p key={message} className="field-error">{message}</p>)}
+            </div>
 
-          <div className="form-group">
-            <label>Password</label>
-            <div className="password-field">
-            <input
-              type={showPassword ? "text" : "password"}
-              required
-              className="form-control"
-              placeholder="At least 8 characters"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <button type="button" className="password-toggle" onClick={() => setShowPassword((value) => !value)}>
-              {showPassword ? "Hide" : "Show"}
+            {error && <p style={{ color: "var(--danger)", fontSize: "12px" }}>{error}</p>}
+
+            <button type="submit" disabled={busy} className="btn btn-primary" style={{ width: "100%", marginTop: "6px" }}>
+              {busy ? "Please wait..." : mode === "login" ? "Sign In" : "Register"}
             </button>
-            </div>
-            <p style={{ color: "var(--text-dim)", fontSize: "11px", marginTop: "5px" }}>
-              Use at least 8 characters.
-            </p>
-            {fieldErrors.password?.map((message) => <p key={message} className="field-error">{message}</p>)}
-          </div>
-
-          {error && <p style={{ color: "var(--danger)", fontSize: "12px" }}>{error}</p>}
-
-          <button type="submit" disabled={busy} className="btn btn-primary" style={{ width: "100%", marginTop: "6px" }}>
-            {busy ? "Please wait..." : mode === "login" ? "Sign In" : "Register"}
-          </button>
-        </form>
+          </form>
+        )}
 
         <div style={{ textAlign: "center", marginTop: "14px" }}>
-          <button
-            type="button"
-            style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "13px", cursor: "pointer" }}
-            onClick={() => setMode(mode === "login" ? "register" : "login")}
-          >
-            {mode === "login" ? "Need an account? Register free" : "Already registered? Sign in"}
-          </button>
+          {mode === "forgot" ? (
+            <button
+              type="button"
+              style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "13px", cursor: "pointer" }}
+              onClick={() => { setMode("login"); setError(""); setStatusMessage(""); }}
+            >
+              &larr; Return to Sign In
+            </button>
+          ) : (
+            <button
+              type="button"
+              style={{ background: "none", border: "none", color: "var(--primary)", fontSize: "13px", cursor: "pointer" }}
+              onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); setStatusMessage(""); }}
+            >
+              {mode === "login" ? "Need an account? Register free" : "Already registered? Sign in"}
+            </button>
+          )}
         </div>
 
         <div style={{ margin: "20px 0 10px 0", borderTop: "1px solid var(--border-subtle)", paddingTop: "16px" }}>
@@ -250,7 +415,7 @@ export function AuthView() {
 }
 
 export default function App() {
-  const { user: profile, logout } = useAuth();
+  const { user: profile, logout, setUser } = useAuth();
   const [activeTab, setActiveTab] = useState("dashboard");
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem("budgetbuddy_theme");
@@ -385,7 +550,14 @@ export default function App() {
             </div>}
             <div className="user-meta">
               <div className="name">{profile.profile?.full_name || profile.email}</div>
-              <span className={`role role-${profile.role}`}>{profile.role}</span>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <span className={`role role-${profile.role}`}>{profile.role}</span>
+                {profile.is_email_verified ? (
+                  <span style={{ fontSize: "10px", color: "var(--success)", fontWeight: 600 }}>✓ Verified</span>
+                ) : (
+                  <span style={{ fontSize: "10px", color: "#f59e0b", fontWeight: 600 }}>⚠ Unverified</span>
+                )}
+              </div>
             </div>
           </div>
           <button className="btn btn-outline btn-sm" onClick={() => logout()}>
@@ -515,7 +687,7 @@ export default function App() {
           {activeTab === "settings" && (
             <SettingsTab
               profile={profile}
-              onProfileSaved={setProfile}
+              onProfileSaved={setUser}
               theme={theme}
               onThemeChange={setTheme}
             />

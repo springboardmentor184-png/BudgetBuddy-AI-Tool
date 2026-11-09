@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@emailjs/browser": "^5.0.3",
     "axios": "^1.21.0",
     "lucide-react": "^1.66.0",
     "puppeteer-core": "^25.14.0",
