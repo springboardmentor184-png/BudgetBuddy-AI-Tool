@@ -25,13 +25,23 @@ export function AuthProvider({ children }) {
     setUser(tokens.user || await authApi.getMe());
   };
 
+  const refreshUser = async () => {
+    try {
+      const me = await authApi.getMe();
+      setUser(me);
+      return me;
+    } catch {
+      return null;
+    }
+  };
+
   const logout = async () => {
     try { await authApi.logout(); } catch { /* local logout must still complete */ }
     clearAccessToken();
     setUser(null);
   };
 
-  const value = useMemo(() => ({ user, loading, login: authenticate, register, logout, setUser }), [user, loading]);
+  const value = useMemo(() => ({ user, loading, login: authenticate, register, logout, setUser, refreshUser }), [user, loading]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

@@ -66,6 +66,13 @@ export const authApi = {
   updateProfile: (profileData, role = null) => apiRequest("/api/auth/me/", { method: "PATCH", body: { profile: profileData, ...(role ? { role } : {}) } }),
   upgradeRole: (role) => apiRequest("/api/auth/upgrade/", { method: "POST", body: { role } }),
   getAdminUsers: () => apiRequest("/api/auth/admin/users/"),
+  sendVerificationOtp: (email = "") => apiRequest("/api/auth/send-verification-otp/", { method: "POST", body: { email } }),
+  verifyEmailOtp: (code, email = "") => apiRequest("/api/auth/verify-email-otp/", { method: "POST", body: { code, email } }),
+  requestPasswordResetOtp: (email) => apiRequest("/api/auth/password-reset/request-otp/", { method: "POST", body: { email } }),
+  verifyPasswordResetOtp: (email, code, new_password) => apiRequest("/api/auth/password-reset/verify-otp/", {
+    method: "POST",
+    body: { email: email.trim().toLowerCase(), code: code.trim(), new_password },
+  }),
 };
 
 const resource = (name) => ({

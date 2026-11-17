@@ -1,11 +1,15 @@
 import json
 import secrets
+from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count
+from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -14,6 +18,11 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken, TokenError
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from notifications.email_service import (
+    send_password_reset_otp_email,
+    send_verification_otp_email,
+    send_welcome_email,
+)
 from .models import User
 from .serializers import AdminUserSerializer, MeSerializer, RegisterSerializer
 
@@ -130,6 +139,10 @@ class RegisterView(generics.CreateAPIView):
         response = super().create(request, *args, **kwargs)
         user = User.objects.get(pk=response.data["id"])
         seed_new_user_starter_data(user)
+        try:
+            send_welcome_email(user)
+        except Exception:
+            pass
         refresh = RefreshToken.for_user(user)
         response.data = {"access": str(refresh.access_token), "user": MeSerializer(user).data}
         _set_refresh_cookie(response, str(refresh))
@@ -334,3 +347,131 @@ class AdminUsersView(APIView):
             },
             "users": AdminUserSerializer(users, many=True).data,
         })
+
+
+class SendVerificationOTPView(APIView):
+    """Generate and dispatch a 6-digit OTP code to verify the user's email address."""
+    permission_classes = (permissions.AllowAny,)
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "auth_login"
+
+    def post(self, request):
+        email = request.data.get("email") or (request.user.email if request.user.is_authenticated else None)
+        if not email:
+            return Response({"error": "Email address is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        email = str(email).strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+        if not user:
+            return Response({"error": "Account not found for this email address."}, status=status.HTTP_404_NOT_FOUND)
+
+        otp = str(secrets.randbelow(900000) + 100000)
+        user.email_verification_code = otp
+        user.email_verification_expires_at = timezone.now() + timedelta(minutes=10)
+        user.save(update_fields=["email_verification_code", "email_verification_expires_at"])
+
+        send_verification_otp_email(user, otp)
+        return Response({
+            "detail": f"A 6-digit verification code has been dispatched to {user.email}.",
+            "email": user.email,
+        })
+
+
+class VerifyEmailOTPView(APIView):
+    """Verify submitted 6-digit OTP code and mark the account email as verified."""
+    permission_classes = (permissions.AllowAny,)
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "auth_login"
+
+    def post(self, request):
+        code = str(request.data.get("code") or "").strip()
+        email = request.data.get("email") or (request.user.email if request.user.is_authenticated else None)
+        if not code:
+            return Response({"error": "Verification code is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = None
+        if email:
+            user = User.objects.filter(email__iexact=str(email).strip().lower()).first()
+        elif request.user.is_authenticated:
+            user = request.user
+
+        if not user:
+            return Response({"error": "User account not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not user.email_verification_code or user.email_verification_code != code:
+            return Response({"error": "Invalid verification code."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if user.email_verification_expires_at and timezone.now() > user.email_verification_expires_at:
+            return Response({"error": "Verification code has expired. Please request a new code."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.is_email_verified = True
+        user.email_verification_code = ""
+        user.email_verification_expires_at = None
+        user.save(update_fields=["is_email_verified", "email_verification_code", "email_verification_expires_at"])
+
+        return Response({
+            "detail": "Email address verified successfully!",
+            "is_email_verified": True,
+        })
+
+
+class PasswordResetRequestOTPView(APIView):
+    """Send a 6-digit OTP to the user's email to initiate a password reset."""
+    permission_classes = (permissions.AllowAny,)
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "auth_login"
+
+    def post(self, request):
+        email = str(request.data.get("email") or "").strip().lower()
+        if not email:
+            return Response({"error": "Email address is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = User.objects.filter(email__iexact=email).first()
+        if user:
+            otp = str(secrets.randbelow(900000) + 100000)
+            user.password_reset_code = otp
+            user.password_reset_expires_at = timezone.now() + timedelta(minutes=10)
+            user.save(update_fields=["password_reset_code", "password_reset_expires_at"])
+            send_password_reset_otp_email(user, otp)
+
+        # Consistent response to prevent account enumeration
+        return Response({
+            "detail": "If an account matches that email, a 6-digit password reset code has been sent."
+        })
+
+
+class PasswordResetVerifyOTPView(APIView):
+    """Validate 6-digit OTP and set a new password."""
+    permission_classes = (permissions.AllowAny,)
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "auth_login"
+
+    def post(self, request):
+        email = str(request.data.get("email") or "").strip().lower()
+        code = str(request.data.get("code") or "").strip()
+        new_password = str(request.data.get("new_password") or "")
+
+        if not email or not code or not new_password:
+            return Response({"error": "Email, verification code, and new password are all required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = User.objects.filter(email__iexact=email).first()
+        if not user or not user.password_reset_code or user.password_reset_code != code:
+            return Response({"error": "Invalid reset code or email address."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if user.password_reset_expires_at and timezone.now() > user.password_reset_expires_at:
+            return Response({"error": "Password reset code has expired. Please request a new one."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            validate_password(new_password, user)
+        except DjangoValidationError as exc:
+            return Response({"error": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(new_password)
+        user.password_reset_code = ""
+        user.password_reset_expires_at = None
+        user.save(update_fields=["password", "password_reset_code", "password_reset_expires_at"])
+
+        return Response({
+            "detail": "Password has been successfully updated. You may now log in with your new password."
+        })
+

@@ -247,3 +247,144 @@ def send_test_email(recipient_email, user=None):
     )
     return _send_email_async(subject, plain, html, recipient_email)
 
+
+def send_verification_otp_email(user, otp_code):
+    """Send a 6-digit OTP code to verify user email address."""
+    profile = getattr(user, "profile", None)
+    name = (profile.full_name if profile and profile.full_name else user.email.split("@")[0]).strip()
+    subject = f"🔐 BudgetBuddy: Your Verification Code is {otp_code}"
+    intro = f"Hello {name}, please use the 6-digit verification code below to verify your email address. This code will expire in 10 minutes."
+
+    details = [
+        ("Verification Code", f"<span style='font-size: 20px; letter-spacing: 4px; color: #2563eb;'>{otp_code}</span>"),
+        ("Recipient Email", user.email),
+        ("Expires In", "10 Minutes"),
+        ("Action", "Account Email Verification"),
+    ]
+
+    plain = (
+        f"BudgetBuddy Email Verification\n\n"
+        f"Hello {name},\n"
+        f"Your 6-digit verification code is: {otp_code}\n\n"
+        f"This code will expire in 10 minutes. If you did not request this, please ignore this email."
+    )
+    html = _get_base_template(
+        title="Verify Your Email Address",
+        badge_text="Verification Code",
+        badge_color="#2563eb",
+        intro_text=intro,
+        detail_rows=details,
+        action_url=getattr(settings, "FRONTEND_URL", "http://127.0.0.1:5173"),
+        action_label="Verify in BudgetBuddy",
+    )
+    return _send_email_async(subject, plain, html, user.email)
+
+
+def send_password_reset_otp_email(user, otp_code):
+    """Send a 6-digit OTP code for secure password reset."""
+    profile = getattr(user, "profile", None)
+    name = (profile.full_name if profile and profile.full_name else user.email.split("@")[0]).strip()
+    subject = f"🔑 BudgetBuddy: Password Reset Code [{otp_code}]"
+    intro = f"Hello {name}, we received a request to reset your password for your BudgetBuddy account. Enter the 6-digit code below to set a new password."
+
+    details = [
+        ("Reset Code (OTP)", f"<span style='font-size: 20px; letter-spacing: 4px; color: #dc2626;'>{otp_code}</span>"),
+        ("Target Account", user.email),
+        ("Valid For", "10 Minutes"),
+        ("Security Warning", "Do not share this code with anyone."),
+    ]
+
+    plain = (
+        f"BudgetBuddy Password Reset\n\n"
+        f"Hello {name},\n"
+        f"Your password reset code is: {otp_code}\n\n"
+        f"This code expires in 10 minutes. If you did not make this request, your account is still secure; you can safely ignore this email."
+    )
+    html = _get_base_template(
+        title="Reset Your Account Password",
+        badge_text="Security Reset",
+        badge_color="#dc2626",
+        intro_text=intro,
+        detail_rows=details,
+        action_url=getattr(settings, "FRONTEND_URL", "http://127.0.0.1:5173"),
+        action_label="Reset Password",
+    )
+    return _send_email_async(subject, plain, html, user.email)
+
+
+def send_welcome_email(user):
+    """Send a friendly onboarding welcome email to newly registered users."""
+    profile = getattr(user, "profile", None)
+    name = (profile.full_name if profile and profile.full_name else user.email.split("@")[0]).strip()
+    subject = "🎉 Welcome to BudgetBuddy - Your Student Finance Workspace"
+    intro = (
+        f"Welcome aboard, {name}! Your BudgetBuddy account is now active. "
+        "We have pre-configured sample budgets, starter pocket money allowances, and goal templates "
+        "so you can start tracking and saving immediately."
+    )
+
+    details = [
+        ("Account Email", user.email),
+        ("Starting Role", getattr(user, "role", "student").title()),
+        ("Starter Budgets", "Food (₹6,000), Transport (₹2,500), Books (₹2,000)"),
+        ("Default Savings Goal", "Emergency Fund (₹15,000 target)"),
+        ("Features Included", "Visual Analytics, PDF/Excel Exports, Real-Time Email Alerts"),
+    ]
+
+    plain = (
+        f"Welcome to BudgetBuddy, {name}!\n\n"
+        f"Your account ({user.email}) is ready to use.\n"
+        f"Starter budgets for Food, Transport, and Books have been initialized for you.\n\n"
+        f"Visit http://127.0.0.1:5173 to manage your finances."
+    )
+    html = _get_base_template(
+        title="Welcome to BudgetBuddy!",
+        badge_text="Getting Started",
+        badge_color="#10b981",
+        intro_text=intro,
+        detail_rows=details,
+        action_url=getattr(settings, "FRONTEND_URL", "http://127.0.0.1:5173"),
+        action_label="Launch BudgetBuddy",
+    )
+    return _send_email_async(subject, plain, html, user.email)
+
+
+def send_goal_milestone_email(user, goal, milestone):
+    """Triggered when a savings goal crosses 25%, 50%, 75%, or 100%."""
+    profile = getattr(user, "profile", None)
+    if profile and not getattr(profile, "email_notifications_enabled", True):
+        return None
+
+    name = (profile.full_name if profile and profile.full_name else user.email.split("@")[0]).strip()
+    is_completed = milestone >= 100
+    subject = f"{'🏆 Goal Achieved' if is_completed else '🎯 Goal Milestone'}: {goal.name} reached {milestone}%!"
+    intro = (
+        f"Outstanding job, {name}! You have successfully {'completed' if is_completed else f'reached {milestone}% of'} "
+        f"your savings goal for <strong>{goal.name}</strong>."
+    )
+
+    details = [
+        ("Goal Name", goal.name),
+        ("Saved Amount", f"₹{goal.current_amount:.2f}"),
+        ("Target Amount", f"₹{goal.target_amount:.2f}"),
+        ("Progress", f"{milestone}%"),
+        ("Status", "Completed 🎉" if is_completed else "In Progress 🚀"),
+    ]
+
+    plain = (
+        f"Goal Milestone: {goal.name}\n\n"
+        f"Progress: {milestone}%\n"
+        f"Saved: ₹{goal.current_amount:.2f} / ₹{goal.target_amount:.2f}\n"
+    )
+    html = _get_base_template(
+        title="Goal Progress Milestone!",
+        badge_text=f"{milestone}% Achieved",
+        badge_color="#8b5cf6" if not is_completed else "#10b981",
+        intro_text=intro,
+        detail_rows=details,
+        action_url=getattr(settings, "FRONTEND_URL", "http://127.0.0.1:5173"),
+        action_label="View Savings Goals",
+    )
+    return _send_email_async(subject, plain, html, user.email)
+
+

@@ -56,19 +56,41 @@ TEMPLATES = [{
     ]},
 }]
 
-database_url = os.getenv("DATABASE_URL")
+# Database Configuration (Supabase PostgreSQL / Cloud Postgres or Local SQLite fallback)
+database_url = os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")
 if database_url:
     import urllib.parse
     url = urllib.parse.urlparse(database_url)
+    query_params = urllib.parse.parse_qs(url.query)
+
+    # Determine SSL requirement (Supabase, Neon, and AWS RDS require SSL)
+    is_remote_postgres = any(
+        hint in (url.hostname or "")
+        for hint in ["supabase.co", "pooler.supabase.com", "neon.tech", "render.com", "amazonaws.com"]
+    )
+    sslmode = query_params.get("sslmode", [os.getenv("DB_SSLMODE", "require" if is_remote_postgres else "")])[0]
+
+    db_options = {}
+    if sslmode:
+        db_options["sslmode"] = sslmode
+
+    # Use 0 conn_max_age for transaction poolers (port 6543) to avoid holding pooler connections
+    conn_max_age = int(os.getenv("CONN_MAX_AGE", "0" if url.port == 6543 else "600"))
+
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": url.path.lstrip("/"),
-        "USER": url.username or "",
-        "PASSWORD": url.password or "",
+        "NAME": url.path.lstrip("/") or "postgres",
+        "USER": urllib.parse.unquote(url.username or ""),
+        "PASSWORD": urllib.parse.unquote(url.password or ""),
         "HOST": url.hostname or "localhost",
         "PORT": url.port or 5432,
+        "CONN_MAX_AGE": conn_max_age,
+        "OPTIONS": db_options,
     }}
 elif os.getenv("DB_NAME"):
+    db_options = {}
+    if os.getenv("DB_SSLMODE"):
+        db_options["sslmode"] = os.getenv("DB_SSLMODE")
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.getenv("DB_NAME"),
@@ -76,6 +98,7 @@ elif os.getenv("DB_NAME"):
         "PASSWORD": os.getenv("DB_PASSWORD", ""),
         "HOST": os.getenv("DB_HOST", "localhost"),
         "PORT": os.getenv("DB_PORT", "5432"),
+        "OPTIONS": db_options,
     }}
 else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}

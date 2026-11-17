@@ -5,9 +5,13 @@ from .views import (
     LogoutView,
     MeView,
     OAuthExchangeView,
+    PasswordResetRequestOTPView,
+    PasswordResetVerifyOTPView,
     RefreshView,
     RegisterView,
+    SendVerificationOTPView,
     UpgradeRoleView,
+    VerifyEmailOTPView,
 )
 
 urlpatterns = [
@@ -20,4 +24,8 @@ urlpatterns = [
     path("me/", MeView.as_view(), name="auth-me"),
     path("upgrade/", UpgradeRoleView.as_view(), name="auth-upgrade"),
     path("admin/users/", AdminUsersView.as_view(), name="auth-admin-users"),
+    path("send-verification-otp/", SendVerificationOTPView.as_view(), name="auth-send-verification-otp"),
+    path("verify-email-otp/", VerifyEmailOTPView.as_view(), name="auth-verify-email-otp"),
+    path("password-reset/request-otp/", PasswordResetRequestOTPView.as_view(), name="auth-password-reset-request-otp"),
+    path("password-reset/verify-otp/", PasswordResetVerifyOTPView.as_view(), name="auth-password-reset-verify-otp"),
 ]

@@ -53,8 +53,8 @@ class MeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "email", "role", "auth_provider", "avatar_url", "profile")
-        read_only_fields = ("id", "email")
+        fields = ("id", "email", "role", "auth_provider", "avatar_url", "is_email_verified", "profile")
+        read_only_fields = ("id", "email", "is_email_verified")
 
     def update(self, instance, validated_data):
         if "role" in validated_data and validated_data["role"]:

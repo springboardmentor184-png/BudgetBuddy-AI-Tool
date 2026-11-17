@@ -157,8 +157,46 @@ erDiagram
 ```
 
 ### Switching between Databases:
-- **SQLite (Default)**: If `DB_NAME` is left empty in `budgetbuddy_backend/.env`, Django automatically uses `db.sqlite3`.
-- **PostgreSQL**: Set `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` in `budgetbuddy_backend/.env` to connect directly to PostgreSQL.
+- **SQLite (Default for Instant Local Dev)**: If `DATABASE_URL` is left empty in `budgetbuddy_backend/.env`, Django automatically uses local `db.sqlite3`.
+- **Supabase (Managed PostgreSQL)**: Set `DATABASE_URL` in `budgetbuddy_backend/.env` with your Supabase connection string:
+  ```env
+  DATABASE_URL=postgresql://postgres.[PROJECT-REF]:[YOUR-PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres?sslmode=require
+  ```
+  Then verify connectivity and migrate:
+  ```bash
+  python manage.py check_db
+  python manage.py migrate
+  ```
+- **Standard PostgreSQL**: Provide standard `DATABASE_URL=postgresql://user:password@localhost:5432/budgetbuddy` or discrete `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT`.
+
+---
+
+## 📧 Email Authentication & Notifications
+
+BudgetBuddy supports a comprehensive dual-layer notification architecture:
+
+### 1. Email Authentication & Account Security
+- **Welcome Onboarding Email**: Dispatched automatically upon user registration with starter pocket money tips and default budget allocation.
+- **6-Digit Verification Code (OTP)**: Send verification codes to user emails (`POST /api/auth/send-verification-otp/`), verified via `POST /api/auth/verify-email-otp/` with 10-minute expiry.
+- **Self-Service Password Reset (OTP)**: "Forgot password?" flow on login screen sends a 6-digit OTP to user's email; submitting OTP and new password updates credentials securely.
+
+### 2. Dual-Layer Real-Time Notifications
+- **Layer A: Backend SMTP Delivery (Server-Side)**:
+  - Supports Development Console (`console.EmailBackend` — prints emails to terminal without API keys), Gmail SMTP with App Passwords, SendGrid, or Brevo.
+  - Automatically sends:
+    - ⚠️ Budget Warning Emails (at 80% category budget threshold).
+    - 🚨 Overspending Exceeded Emails (over 100% budget limit).
+    - 💳 Large Transaction Alerts (when an individual expense exceeds configured threshold, e.g. ₹5,000).
+    - 🎯 Savings Goal Milestone Alerts (at 25%, 50%, 75%, and 100% target progress).
+- **Layer B: Client-Side EmailJS Delivery (Browser)**:
+  - Integrates `@emailjs/browser` directly in the frontend for client-side notifications without requiring backend SMTP access.
+  - Configurable via `frontend/.env`:
+    ```env
+    VITE_EMAILJS_SERVICE_ID=your_service_id
+    VITE_EMAILJS_TEMPLATE_ID=your_template_id
+    VITE_EMAILJS_PUBLIC_KEY=your_public_key
+    ```
+  - Settings Tab includes 1-click test buttons for both **Backend SMTP** and **EmailJS**.
 
 ---
 

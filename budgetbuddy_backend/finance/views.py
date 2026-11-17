@@ -14,6 +14,7 @@ from notifications.email_service import (
     send_budget_warning_email,
     send_budget_exceeded_email,
     send_large_expense_email,
+    send_goal_milestone_email,
 )
 from .models import Budget, Category, Expense, GoalContribution, Income, SavingsGoal
 from .serializers import (
@@ -96,6 +97,10 @@ def check_goal_milestones(user, goal):
                     message=f"You have saved ₹{goal.current_amount:.2f} of ₹{goal.target_amount:.2f}.",
                     related_object=key,
                 )
+                try:
+                    send_goal_milestone_email(user, goal, milestone)
+                except Exception:
+                    pass
     if pct >= 100 and goal.status != SavingsGoal.Status.COMPLETED:
         goal.status = SavingsGoal.Status.COMPLETED
         goal.save(update_fields=["status", "updated_at"])
