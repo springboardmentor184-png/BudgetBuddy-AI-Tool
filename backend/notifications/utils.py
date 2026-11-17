@@ -1,5 +1,6 @@
 from budgets.models import Budget
 from expenses.models import Expense
+from .emails import send_email
 from .models import Notification
 
 
@@ -8,7 +9,17 @@ def make_notification(user, kind, message, key):
     already = Notification.objects.filter(user=user, key=key)
     if already.exists():
         return
+
     Notification.objects.create(user=user, kind=kind, message=message, key=key)
+
+    # send the same message by email
+    if kind == "budget":
+        subject = "Budget alert"
+    elif kind == "goal":
+        subject = "Savings goal update"
+    else:
+        subject = "Notification"
+    send_email(user, subject, "Hi " + user.username + ",\n\n" + message)
 
 
 # check all the budgets of that month and send alerts if needed

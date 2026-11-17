@@ -1,6 +1,7 @@
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
+from notifications.emails import send_income_email
 from .models import Income
 from .serializers import IncomeSerializer
 
@@ -25,4 +26,7 @@ class IncomeViewSet(viewsets.ModelViewSet):
         return incomes.order_by("-date")
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        income = serializer.save(user=self.request.user)
+
+        # email about the new income
+        send_income_email(income)

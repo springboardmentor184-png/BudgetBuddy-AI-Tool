@@ -51,6 +51,16 @@ class BudgetSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Month must be between 1 and 12")
         return value
 
+    def validate_limit(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Budget limit must be more than 0")
+        return value
+
+    def validate_year(self, value):
+        if value < 2000 or value > 2100:
+            raise serializers.ValidationError("Enter a valid year")
+        return value
+
     # user should not use another user's category
     def validate_category(self, value):
         user = self.context["request"].user

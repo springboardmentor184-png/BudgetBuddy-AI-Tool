@@ -3,6 +3,7 @@ from rest_framework import viewsets
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 
+from notifications.emails import send_expense_email
 from notifications.utils import check_budget_alerts
 from .models import Category, Expense
 from .serializers import CategorySerializer, ExpenseSerializer
@@ -55,6 +56,10 @@ class ExpenseViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         expense = serializer.save(user=self.request.user)
+
+        # email about the new expense
+        send_expense_email(expense)
+
         # check if any budget crossed its limit
         check_budget_alerts(self.request.user, expense.date.month, expense.date.year)
 

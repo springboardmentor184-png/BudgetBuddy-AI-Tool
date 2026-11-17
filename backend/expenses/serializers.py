@@ -40,3 +40,15 @@ class ExpenseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Expense
         fields = ["id", "category", "category_name", "amount", "note", "date"]
+         # amount cannot be zero or negative
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Amount must be more than 0")
+        return value
+
+    # user should not use another user's category
+    def validate_category(self, value):
+        user = self.context["request"].user
+        if value is not None and value.user is not None and value.user != user:
+            raise serializers.ValidationError("Invalid category")
+        return value

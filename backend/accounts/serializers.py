@@ -1,4 +1,6 @@
 from rest_framework import serializers
+
+from notifications.emails import send_welcome_email
 from .models import User
 
 
@@ -10,7 +12,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         fields = ["id", "username", "email", "password"]
 
     def create(self, validated_data):
-        return User.objects.create_user(**validated_data)
+        user = User.objects.create_user(**validated_data)
+
+        # welcome email
+        send_welcome_email(user)
+
+        return user
 
 
 class UserSerializer(serializers.ModelSerializer):

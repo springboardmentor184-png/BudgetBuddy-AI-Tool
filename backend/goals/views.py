@@ -4,6 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from notifications.emails import send_goal_email, send_goal_money_email
 from notifications.utils import check_goal_alerts
 from .models import SavingsGoal
 from .serializers import SavingsGoalSerializer
@@ -18,7 +19,10 @@ class SavingsGoalViewSet(viewsets.ModelViewSet):
         return SavingsGoal.objects.filter(user=self.request.user).order_by("-created_at")
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        goal = serializer.save(user=self.request.user)
+
+        # email about the new goal
+        send_goal_email(goal)
 
     # POST /api/goals/1/add_money/  with {"amount": 500}
     @action(detail=True, methods=["post"])
@@ -35,6 +39,9 @@ class SavingsGoalViewSet(viewsets.ModelViewSet):
 
         goal.saved_amount = goal.saved_amount + amount
         goal.save()
+
+        # email about the money added
+        send_goal_money_email(goal, amount)
 
         # send a notification if a milestone is reached
         check_goal_alerts(goal)
