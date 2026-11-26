@@ -9,6 +9,7 @@ import Budgets from "./pages/Budgets";
 import Goals from "./pages/Goals";
 import Analytics from "./pages/Analytics";
 import Reports from "./pages/Reports";
+import Users from "./pages/Users";
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -26,8 +27,9 @@ function App() {
         <Route path="/income" element={<Income />} />
         <Route path="/budgets" element={<Budgets />} />
         <Route path="/goals" element={<Goals />} />
-         <Route path="/analytics" element={<Analytics />} />
-         <Route path="/reports" element={<Reports />} />
+        <Route path="/analytics" element={<Analytics />} />
+        <Route path="/reports" element={<Reports />} />
+        <Route path="/users" element={<Users />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/login" />} />
