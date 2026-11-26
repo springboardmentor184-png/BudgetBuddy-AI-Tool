@@ -1,7 +1,22 @@
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import path, include
 
+
+# welcome message shown at the main backend address
+def home(request):
+    return JsonResponse({
+        "app": "BudgetBuddy API",
+        "status": "running",
+        "admin": "/admin/",
+        "api": "/api/",
+    })
+
+
 urlpatterns = [
+    # welcome page
+    path('', home),
+
     # admin panel
     path('admin/', admin.site.urls),
 
@@ -16,7 +31,7 @@ urlpatterns = [
 
     # budget
     path('api/', include('budgets.urls')),
-    
+
     # goals
     path('api/', include('goals.urls')),
 
@@ -28,6 +43,4 @@ urlpatterns = [
 
     # reports
     path('api/', include('reports.urls')),
-
-    
 ]
