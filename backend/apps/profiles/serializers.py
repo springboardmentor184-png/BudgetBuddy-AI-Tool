@@ -9,7 +9,7 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Profile
-        fields = ("id", "username", "email", "display_name", "currency", "allowance_amount", "preferences", "created_at", "updated_at")
+        fields = ("id", "username", "email", "currency", "allowance_amount", "preferences", "created_at", "updated_at")
         read_only_fields = ("id", "username", "email", "created_at", "updated_at")
 
     def validate_currency(self, value):

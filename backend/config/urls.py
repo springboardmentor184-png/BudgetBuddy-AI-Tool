@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.analytics.summary import DashboardSummaryView
+from apps.analytics.views import AnalyticsView, ReportExportView
 from apps.profiles.views import MyProfileView
 
 
@@ -27,5 +28,9 @@ urlpatterns = [
     path("api/expenses/", include("apps.expenses.urls")),
     path("api/incomes/", include("apps.incomes.urls")),
     path("api/budgets/", include("apps.budgets.urls")),
+    path("api/goals/", include("apps.goals.urls")),
+    path("api/notifications/", include("apps.notifications.urls")),
     path("api/dashboard/summary/", DashboardSummaryView.as_view(), name="dashboard-summary"),
+    path("api/analytics/", AnalyticsView.as_view(), name="analytics"),
+    path("api/reports/export/", ReportExportView.as_view(), name="report-export"),
 ]

@@ -5,6 +5,11 @@ import dj_database_url
 from .base import *
 
 DEBUG = False
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ValueError("Set only one of EMAIL_USE_TLS or EMAIL_USE_SSL.")
+if EMAIL_BACKEND.endswith("smtp.EmailBackend") and not EMAIL_HOST:
+    raise ValueError("Set EMAIL_HOST for the production SMTP email backend.")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
 if (
     len(SECRET_KEY) < 50

@@ -12,18 +12,25 @@ class BudgetSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Budget
-        fields = ("id", "name", "amount", "start_date", "end_date", "spent", "remaining", "utilization_percent", "created_at")
+        fields = ("id", "name", "category", "amount", "start_date", "end_date", "spent", "remaining", "utilization_percent", "created_at")
         read_only_fields = ("id", "spent", "remaining", "utilization_percent", "created_at")
 
     def _spent(self, obj):
-        total = Expense.objects.filter(user=obj.user, spent_on__gte=obj.start_date, spent_on__lte=obj.end_date).aggregate(total=Sum("amount"))["total"]
+        expenses = Expense.objects.filter(
+            user=obj.user,
+            spent_on__gte=obj.start_date,
+            spent_on__lte=obj.end_date,
+        )
+        if obj.category:
+            expenses = expenses.filter(category__iexact=obj.category)
+        total = expenses.aggregate(total=Sum("amount"))["total"]
         return total or 0
 
     def get_spent(self, obj):
         return self._spent(obj)
 
     def get_remaining(self, obj):
-        return max(obj.amount - self._spent(obj), 0)
+        return obj.amount - self._spent(obj)
 
     def get_utilization_percent(self, obj):
         if not obj.amount:
@@ -42,3 +49,6 @@ class BudgetSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError("Budget name is required.")
         return value
+
+    def validate_category(self, value):
+        return value.strip()

@@ -21,6 +21,31 @@ class DashboardSummaryView(APIView):
         expense_total = expenses.aggregate(total=Sum("amount"))["total"] or 0
         income_total = incomes.aggregate(total=Sum("amount"))["total"] or 0
         category_totals = expenses.values("category").annotate(total=Sum("amount")).order_by("category")
+        recent_transactions = [
+            {
+                "id": f"expense-{item['id']}",
+                "type": "expense",
+                "label": item["category"],
+                "date": item["spent_on"],
+                "amount": item["amount"],
+            }
+            for item in Expense.objects.filter(user=request.user)
+            .order_by("-spent_on", "-id")
+            .values("id", "category", "spent_on", "amount")[:10]
+        ]
+        recent_transactions.extend(
+            {
+                "id": f"income-{item['id']}",
+                "type": "income",
+                "label": item["source"],
+                "date": item["received_on"],
+                "amount": item["amount"],
+            }
+            for item in Income.objects.filter(user=request.user)
+            .order_by("-received_on", "-id")
+            .values("id", "source", "received_on", "amount")[:10]
+        )
+        recent_transactions.sort(key=lambda item: (item["date"], item["id"]), reverse=True)
         profile, _ = Profile.objects.get_or_create(user=request.user)
         return Response({
             "month": month_start.strftime("%Y-%m"),
@@ -30,4 +55,5 @@ class DashboardSummaryView(APIView):
             "net": income_total - expense_total,
             "category_spending": list(category_totals),
             "active_budgets": Budget.objects.filter(user=request.user, start_date__lte=today, end_date__gte=today).count(),
+            "recent_transactions": recent_transactions[:10],
         })

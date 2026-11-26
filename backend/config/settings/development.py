@@ -3,6 +3,17 @@ import os
 
 from .base import *
 
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("DB_NAME", "budgetbuddy_local"),
+        "USER": os.getenv("DB_USER", "budgetbuddy_user"),
+        "PASSWORD": os.getenv("DB_PASSWORD"),
+        "HOST": os.getenv("DB_HOST", "localhost"),
+        "PORT": os.getenv("DB_PORT", "5432"),
+    }
+}
+
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
 
 CORS_ALLOWED_ORIGINS = list(dict.fromkeys([
