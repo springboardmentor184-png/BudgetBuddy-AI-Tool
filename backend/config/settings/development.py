@@ -15,6 +15,11 @@ DATABASES = {
 }
 
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND") or (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST
+    else "django.core.mail.backends.console.EmailBackend"
+)
 
 CORS_ALLOWED_ORIGINS = list(dict.fromkeys([
     *CORS_ALLOWED_ORIGINS,

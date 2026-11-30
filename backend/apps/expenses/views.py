@@ -4,6 +4,7 @@ from django.utils.dateparse import parse_date
 from rest_framework import permissions, viewsets
 from rest_framework.exceptions import ValidationError
 
+from apps.notifications.services import check_budget_alerts, create_notification
 from .models import Expense
 from .serializers import ExpenseSerializer
 
@@ -45,4 +46,16 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        expense = serializer.save(user=self.request.user)
+        create_notification(
+            self.request.user,
+            "Expense recorded",
+            f"An expense of {expense.amount:.2f} for {expense.category} was recorded on {expense.spent_on}.",
+            send_email=True,
+        )
+        check_budget_alerts(self.request.user, dates=(expense.spent_on,))
+
+    def perform_update(self, serializer):
+        previous_date = serializer.instance.spent_on
+        expense = serializer.save()
+        check_budget_alerts(self.request.user, dates=(previous_date, expense.spent_on))

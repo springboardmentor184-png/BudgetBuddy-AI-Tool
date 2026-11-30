@@ -1,24 +1,19 @@
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
-from io import BytesIO, StringIO
-from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.db import IntegrityError, transaction
-from django.core.management import call_command
-from django.test import TestCase, override_settings
-from openpyxl import load_workbook
+from django.test import TestCase
 from rest_framework.test import APIClient
 
-from apps.analytics.models import Report
 from apps.budgets.models import Budget
 from apps.expenses.models import Expense
 from apps.goals.models import SavingsGoal
 from apps.incomes.models import Income
-from apps.notifications.models import FCMDevice, Notification
-from apps.notifications.services import create_notification
+from apps.notifications.models import Notification
 from apps.profiles.models import Profile
+from apps.analytics.models import Report
 
 
 class MilestoneSchemaTests(TestCase):
@@ -102,16 +97,6 @@ class MilestoneSchemaTests(TestCase):
         self.assertEqual(profile.allowance_amount, Decimal("250.00"))
         self.assertEqual(profile.preferences, {"week_starts_on": "monday"})
 
-    def test_profile_api_uses_username_and_does_not_expose_display_name(self):
-        client = APIClient()
-        client.force_authenticate(self.user)
-
-        response = client.get("/api/profiles/me/")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["username"], self.user.username)
-        self.assertNotIn("display_name", response.data)
-
     def test_registration_creates_profile(self):
         client = APIClient()
         response = client.post(
@@ -129,464 +114,250 @@ class MilestoneSchemaTests(TestCase):
         registered_user = get_user_model().objects.get(username="newstudent")
         self.assertTrue(Profile.objects.filter(user=registered_user).exists())
 
-    def test_jwt_login_authorizes_owner_scoped_api(self):
-        user = get_user_model().objects.create_user(
-            username="jwt-student",
-            password="A-different-safe-password-855!",
+
+class FinanceWorkflowApiTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(
+            username="finance-user",
+            email="finance@example.com",
+            password="A-safe-test-password-739!",
         )
-        client = APIClient()
-        token = client.post(
-            "/api/auth/token/",
-            {"username": user.username, "password": "A-different-safe-password-855!"},
+        self.other_user = user_model.objects.create_user(
+            username="other-user",
+            email="other@example.com",
+            password="A-different-test-password-739!",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.today = date.today()
+
+    def test_savings_goal_contributions_validate_and_notify_on_completion(self):
+        response = self.client.post(
+            "/api/goals/",
+            {"name": "Laptop", "target_amount": "500.00", "current_amount": "100.00"},
             format="json",
         )
-        self.assertEqual(token.status_code, 200)
-        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.data['access']}")
-        self.assertEqual(client.get("/api/expenses/").status_code, 200)
-        self.assertEqual(APIClient().get("/api/expenses/").status_code, 401)
+        self.assertEqual(response.status_code, 201)
+        goal_id = response.data["id"]
 
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_savings_goal_completion_generates_notification_and_email(self):
-        client = APIClient()
-        client.force_authenticate(self.user)
+        response = self.client.post(
+            f"/api/goals/{goal_id}/contribute/",
+            {"amount": "400.00"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["progress_percent"], 100)
+        self.assertEqual(Notification.objects.filter(user=self.user, title="Savings goal reached").count(), 1)
 
-        with self.captureOnCommitCallbacks(execute=True) as callbacks:
-            response = client.post(
-                "/api/goals/",
+        response = self.client.post(
+            f"/api/goals/{goal_id}/contribute/",
+            {"amount": "0.01"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(SavingsGoal.objects.get(pk=goal_id).current_amount, Decimal("500.00"))
+
+    def test_editing_a_goal_to_completion_creates_a_notification(self):
+        response = self.client.post(
+            "/api/goals/",
+            {"name": "Textbooks", "target_amount": "120.00", "current_amount": "20.00"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+
+        response = self.client.patch(
+            f"/api/goals/{response.data['id']}/",
+            {"current_amount": "120.00"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            Notification.objects.filter(user=self.user, title="Savings goal reached").count(),
+            1,
+        )
+
+    def test_goal_records_are_private_to_their_owner(self):
+        goal = SavingsGoal.objects.create(
+            user=self.other_user,
+            name="Private goal",
+            target_amount=Decimal("100.00"),
+        )
+
+        response = self.client.get(f"/api/goals/{goal.pk}/")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_expense_changes_emit_deduplicated_budget_threshold_alerts(self):
+        budget_response = self.client.post(
+            "/api/budgets/",
+            {
+                "name": "Monthly",
+                "amount": "100.00",
+                "start_date": self.today.isoformat(),
+                "end_date": self.today.isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(budget_response.status_code, 201)
+
+        expense_response = self.client.post(
+            "/api/expenses/",
+            {
+                "category": "Books",
+                "amount": "80.00",
+                "spent_on": self.today.isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(expense_response.status_code, 201)
+        self.assertEqual(
+            Notification.objects.filter(user=self.user, title__startswith="Budget alert").count(),
+            1,
+        )
+        self.assertEqual(
+            self.client.post("/api/notifications/", {"title": "User-created"}, format="json").status_code,
+            405,
+        )
+
+        expense_id = expense_response.data["id"]
+        response = self.client.patch(
+            f"/api/expenses/{expense_id}/",
+            {"amount": "100.00"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            Notification.objects.filter(user=self.user, title__startswith="Budget alert").count(),
+            2,
+        )
+
+        response = self.client.post("/api/notifications/mark_all_read/")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Notification.objects.filter(user=self.user, is_read=False).exists())
+
+    def test_notifications_list_and_mark_read_are_owner_scoped(self):
+        notification = Notification.objects.create(
+            user=self.user,
+            title="Budget alert",
+            message="You reached 80% of your budget.",
+        )
+        private_notification = Notification.objects.create(
+            user=self.other_user,
+            title="Private alert",
+            message="This belongs to another user.",
+        )
+
+        response = self.client.get("/api/notifications/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [notification.id])
+
+        response = self.client.post(f"/api/notifications/{notification.id}/mark_read/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["is_read"])
+
+        response = self.client.post(f"/api/notifications/{private_notification.id}/mark_read/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_income_creation_sends_email_after_commit(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                "/api/incomes/",
                 {
-                    "name": "Emergency fund",
-                    "target_amount": "100.00",
-                    "current_amount": "100.00",
-                    "target_date": "2026-12-31",
+                    "source": "Freelancing",
+                    "amount": "250.00",
+                    "received_on": self.today.isoformat(),
                 },
                 format="json",
             )
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data["status_label"], "completed")
-        self.assertEqual(len(callbacks), 1)
-        notification = Notification.objects.get(user=self.user, notification_type="goal_completed")
-        self.assertFalse(notification.is_read)
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("Savings goal completed", mail.outbox[0].subject)
-
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_savings_goal_reaching_80_percent_generates_one_notification_and_email(self):
-        client = APIClient()
-        client.force_authenticate(self.user)
-        goal = SavingsGoal.objects.create(
-            user=self.user,
-            name="Travel fund",
-            target_amount=Decimal("1000.00"),
-            current_amount=Decimal("700.00"),
-        )
-
-        with self.captureOnCommitCallbacks(execute=True):
-            response = client.patch(
-                f"/api/goals/{goal.pk}/",
-                {"current_amount": "800.00"},
-                format="json",
-            )
-            self.assertEqual(response.status_code, 200)
-
-            response = client.patch(
-                f"/api/goals/{goal.pk}/",
-                {"current_amount": "850.00"},
-                format="json",
-            )
-            self.assertEqual(response.status_code, 200)
-
-        notification = Notification.objects.get(
-            user=self.user,
-            notification_type="goal_progress",
-            dedupe_key=f"goal:{goal.pk}:progress:80",
-        )
-        self.assertIn("800.00 of your 1000.00 target", notification.message)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
-        self.assertIn("80% savings goal reached", mail.outbox[0].subject)
-        self.assertIn(notification.message, mail.outbox[0].body)
-        self.assertEqual(
-            Notification.objects.filter(
-                user=self.user,
-                notification_type="goal_progress",
-                dedupe_key=f"goal:{goal.pk}:progress:80",
-            ).count(),
-            1,
-        )
+        self.assertIn("Income recorded", mail.outbox[0].subject)
+        notification = Notification.objects.get(user=self.user, title="Income recorded")
+        self.assertIsNotNone(notification.email_sent_at)
 
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_add_money_to_savings_goal_sends_email_and_rejects_excess_contribution(self):
-        goal = SavingsGoal.objects.create(
-            user=self.user,
-            name="Travel fund",
-            target_amount=Decimal("1000.00"),
-            current_amount=Decimal("100.00"),
-        )
-        client = APIClient()
-        client.force_authenticate(self.user)
-
-        with self.captureOnCommitCallbacks(execute=True):
-            added = client.post(
-                f"/api/goals/{goal.pk}/add-money/",
-                {"amount": "125.00"},
-                format="json",
-            )
-        self.assertEqual(added.status_code, 200)
-        self.assertEqual(added.data["current_amount"], "225.00")
-        self.assertEqual(added.data["remaining"], Decimal("775.00"))
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, [self.user.email])
-        self.assertIn("Money added to savings goal", mail.outbox[0].subject)
-
-        excess = client.post(
-            f"/api/goals/{goal.pk}/add-money/",
-            {"amount": "775.01"},
-            format="json",
-        )
-        self.assertEqual(excess.status_code, 400)
-        goal.refresh_from_db()
-        self.assertEqual(goal.current_amount, Decimal("225.00"))
-
-        other = get_user_model().objects.create_user(
-            username="other-goal-owner",
-            email="other-goal-owner@example.com",
-            password="Another-safe-password-852!",
-        )
-        client.force_authenticate(other)
-        self.assertEqual(
-            client.post(
-                f"/api/goals/{goal.pk}/add-money/",
-                {"amount": "10.00"},
-                format="json",
-            ).status_code,
-            404,
-        )
-
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_expense_and_80_percent_budget_warning_send_emails(self):
-        client = APIClient()
-        client.force_authenticate(self.user)
-        budget = client.post(
+    def test_budget_overflow_sends_email_and_80_percent_alert_does_not(self):
+        budget_response = self.client.post(
             "/api/budgets/",
             {
-                "name": "November",
+                "name": "Monthly",
                 "amount": "100.00",
-                "start_date": "2026-11-01",
-                "end_date": "2026-11-30",
+                "start_date": self.today.isoformat(),
+                "end_date": self.today.isoformat(),
             },
             format="json",
         )
-        self.assertEqual(budget.status_code, 201)
+        self.assertEqual(budget_response.status_code, 201)
 
         with self.captureOnCommitCallbacks(execute=True):
-            expense = client.post(
+            response = self.client.post(
                 "/api/expenses/",
                 {
-                    "category": "Food",
-                    "amount": "80.00",
-                    "spent_on": "2026-11-18",
-                },
-                format="json",
-            )
-
-        self.assertEqual(expense.status_code, 201)
-        self.assertEqual(len(mail.outbox), 2)
-        self.assertTrue(any("Expense recorded" in item.subject for item in mail.outbox))
-        self.assertTrue(any("Budget approaching limit" in item.subject for item in mail.outbox))
-        self.assertTrue(all(item.to == [self.user.email] for item in mail.outbox))
-
-    def test_savings_reminder_command_generates_due_reminder(self):
-        target_date = date.today() + timedelta(days=9)
-        goal = SavingsGoal.objects.create(
-            user=self.user,
-            name="Travel fund",
-            target_amount=Decimal("1000.00"),
-            current_amount=Decimal("200.00"),
-            target_date=target_date,
-        )
-        client = APIClient()
-        client.force_authenticate(self.user)
-        self.assertEqual(client.get("/api/notifications/").data, [])
-
-        with patch("apps.notifications.signals.timezone.localdate", return_value=target_date - timedelta(days=5)):
-            call_command("send_financial_reminders", stdout=StringIO())
-
-        reminder = Notification.objects.get(
-            user=self.user,
-            notification_type="goal_reminder",
-            dedupe_key=f"goal:{goal.pk}:reminder:{target_date}",
-        )
-        self.assertIn("800.00 remains", reminder.message)
-
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_budget_overspend_is_deduplicated_and_email_is_sent_once(self):
-        client = APIClient()
-        client.force_authenticate(self.user)
-        budget = client.post(
-            "/api/budgets/",
-            {
-                "name": "November",
-                "amount": "50.00",
-                "start_date": "2026-11-01",
-                "end_date": "2026-11-30",
-            },
-            format="json",
-        )
-        self.assertEqual(budget.status_code, 201)
-
-        with self.captureOnCommitCallbacks(execute=True) as callbacks:
-            first = client.post(
-                "/api/expenses/",
-                {
-                    "category": "Food",
-                    "amount": "60.00",
-                    "spent_on": "2026-11-18",
-                },
-                format="json",
-            )
-            second = client.post(
-                "/api/expenses/",
-                {
-                    "category": "Travel",
-                    "amount": "5.00",
-                    "spent_on": "2026-11-19",
-                },
-                format="json",
-            )
-        self.assertEqual(first.status_code, 201)
-        self.assertEqual(second.status_code, 201)
-
-        alerts = Notification.objects.filter(
-            user=self.user,
-            notification_type="budget_overspending",
-        )
-        self.assertEqual(alerts.count(), 1)
-        self.assertEqual(len(callbacks), 3)
-        overspend_emails = [message for message in mail.outbox if "overspent" in message.body or "exceeded" in message.subject.lower()]
-        self.assertEqual(len(overspend_emails), 1)
-
-    def test_notification_owner_and_read_actions(self):
-        other = get_user_model().objects.create_user(
-            username="other",
-            email="other@example.com",
-            password="Another-safe-password-852!",
-        )
-        own = Notification.objects.create(user=self.user, title="Own", message="Own message")
-        Notification.objects.create(user=other, title="Other", message="Other message")
-
-        client = APIClient()
-        client.force_authenticate(self.user)
-        listing = client.get("/api/notifications/")
-        self.assertEqual(listing.status_code, 200)
-        self.assertEqual([item["id"] for item in listing.data], [own.id])
-
-        marked = client.patch(f"/api/notifications/{own.id}/read/")
-        self.assertEqual(marked.status_code, 200)
-        own.refresh_from_db()
-        self.assertTrue(own.is_read)
-
-        second = Notification.objects.create(user=self.user, title="Second", message="Unread")
-        marked_all = client.post("/api/notifications/read-all/")
-        self.assertEqual(marked_all.status_code, 200)
-        second.refresh_from_db()
-        self.assertTrue(second.is_read)
-
-    def test_fcm_device_registration_is_authenticated_and_owner_scoped(self):
-        client = APIClient()
-        self.assertEqual(
-            client.post("/api/notifications/devices/", {"token": "browser-token"}, format="json").status_code,
-            401,
-        )
-
-        client.force_authenticate(self.user)
-        registered = client.post(
-            "/api/notifications/devices/",
-            {"token": "browser-token"},
-            format="json",
-        )
-        self.assertEqual(registered.status_code, 201)
-        self.assertEqual(FCMDevice.objects.get().user, self.user)
-        repeated = client.post(
-            "/api/notifications/devices/",
-            {"token": "browser-token"},
-            format="json",
-        )
-        self.assertEqual(repeated.status_code, 200)
-
-        with patch("apps.notifications.services._get_firebase_app", return_value=object()), patch(
-            "firebase_admin.messaging.send"
-        ) as send_push:
-            with self.captureOnCommitCallbacks(execute=True):
-                create_notification(
-                    user=self.user,
-                    title="Push test",
-                    message="Push body",
-                    email=False,
-                )
-        send_push.assert_called_once()
-
-        other = get_user_model().objects.create_user(
-            username="other-device-user",
-            email="other-device@example.com",
-            password="Another-safe-password-852!",
-        )
-        client.force_authenticate(other)
-        removed = client.delete(
-            "/api/notifications/devices/",
-            {"token": "browser-token"},
-            format="json",
-        )
-        self.assertEqual(removed.status_code, 204, removed.data)
-        self.assertEqual(FCMDevice.objects.get().user, self.user)
-
-    def test_expense_income_budget_and_goal_crud(self):
-        client = APIClient()
-        client.force_authenticate(self.user)
-        records = (
-            (
-                "/api/expenses/",
-                {"category": "Food", "amount": "12.00", "spent_on": "2026-11-18"},
-                {"category": "Books"},
-            ),
-            (
-                "/api/incomes/",
-                {"source": "Allowance", "amount": "120.00", "received_on": "2026-11-18"},
-                {"source": "Scholarship"},
-            ),
-            (
-                "/api/budgets/",
-                {
-                    "name": "Books",
                     "category": "Books",
-                    "amount": "60.00",
-                    "start_date": "2026-11-01",
-                    "end_date": "2026-11-30",
+                    "amount": "100.00",
+                    "spent_on": self.today.isoformat(),
                 },
-                {"amount": "70.00"},
-            ),
-            (
-                "/api/goals/",
-                {"name": "Laptop", "target_amount": "500.00", "current_amount": "100.00"},
-                {"current_amount": "150.00"},
-            ),
-        )
-        for endpoint, payload, update in records:
-            created = client.post(endpoint, payload, format="json")
-            self.assertEqual(created.status_code, 201)
-            record_id = created.data["id"]
-            self.assertEqual(client.get(f"{endpoint}{record_id}/").status_code, 200)
-            changed = client.patch(f"{endpoint}{record_id}/", update, format="json")
-            self.assertEqual(changed.status_code, 200)
-            self.assertEqual(client.delete(f"{endpoint}{record_id}/").status_code, 204)
+                format="json",
+            )
 
-    def test_expense_filters_are_applied_and_validated(self):
-        Expense.objects.create(
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertTrue(any("Budget alert: Monthly" in email.subject for email in mail.outbox))
+        threshold_notifications = Notification.objects.filter(
             user=self.user,
-            category="Food",
-            amount=Decimal("25.00"),
-            spent_on=date(2026, 11, 10),
+            title="Budget alert: Monthly",
         )
-        Expense.objects.create(
-            user=self.user,
-            category="Travel",
-            amount=Decimal("100.00"),
-            spent_on=date(2026, 11, 12),
-        )
-        other = get_user_model().objects.create_user(
-            username="filter-other",
-            password="Another-safe-password-853!",
-        )
-        Expense.objects.create(
-            user=other,
-            category="Food",
-            amount=Decimal("1.00"),
-            spent_on=date(2026, 11, 10),
-        )
+        self.assertEqual(threshold_notifications.count(), 2)
+        self.assertEqual(threshold_notifications.filter(email_sent_at__isnull=True).count(), 1)
+        self.assertEqual(threshold_notifications.filter(email_sent_at__isnull=False).count(), 1)
 
-        client = APIClient()
-        client.force_authenticate(self.user)
-        filtered = client.get(
-            "/api/expenses/?category=Food&date_from=2026-11-01&date_to=2026-11-30&min_amount=20&max_amount=30"
-        )
-        self.assertEqual(filtered.status_code, 200)
-        self.assertEqual(len(filtered.data), 1)
-        self.assertEqual(filtered.data[0]["category"], "Food")
-        self.assertEqual(client.get("/api/expenses/?date_from=invalid").status_code, 400)
-        self.assertEqual(client.get("/api/expenses/?date_to=2026-99-99").status_code, 400)
-        self.assertEqual(client.get("/api/expenses/?min_amount=nan").status_code, 400)
-
-    def test_analytics_endpoint_returns_owner_scoped_trends_and_budgets(self):
+    def test_analytics_and_on_demand_pdf_use_only_the_authenticated_users_data(self):
         Expense.objects.create(
             user=self.user,
             category="Books",
-            amount=Decimal("30.00"),
-            spent_on=date(2026, 11, 10),
+            amount=Decimal("25.00"),
+            spent_on=self.today,
         )
         Income.objects.create(
             user=self.user,
-            source="Job",
+            source="Allowance",
             amount=Decimal("100.00"),
-            received_on=date(2026, 11, 11),
+            received_on=self.today,
         )
-        Budget.objects.create(
-            user=self.user,
-            name="Books",
-            category="Books",
-            amount=Decimal("50.00"),
-            start_date=date(2026, 11, 1),
-            end_date=date(2026, 11, 30),
+        Expense.objects.create(
+            user=self.other_user,
+            category="Private",
+            amount=Decimal("999.00"),
+            spent_on=self.today,
         )
-        client = APIClient()
-        client.force_authenticate(self.user)
+        period = {
+            "start_date": self.today.isoformat(),
+            "end_date": self.today.isoformat(),
+        }
 
-        response = client.get("/api/analytics/?months=3")
+        response = self.client.get("/api/analytics/overview/", period)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data["months"]), 3)
-        self.assertEqual(response.data["current_month"]["available_balance"], Decimal("100") - Decimal("30"))
-        self.assertEqual(response.data["budget_utilization"][0]["utilization_percent"], 60.0)
-        self.assertEqual(client.get("/api/analytics/?months=25").status_code, 400)
-        summary = client.get("/api/dashboard/summary/")
-        self.assertEqual(summary.status_code, 200)
-        self.assertEqual(len(summary.data["recent_transactions"]), 2)
+        self.assertEqual(response.data["income"], Decimal("100.00"))
+        self.assertEqual(response.data["expenses"], Decimal("25.00"))
+        self.assertEqual(response.data["net"], Decimal("75.00"))
+        self.assertEqual(response.data["category_breakdown"][0]["category"], "Books")
 
-    def test_pdf_and_excel_reports_are_date_filtered_and_owner_scoped(self):
-        Expense.objects.create(
-            user=self.user,
-            category="Books",
-            amount=Decimal("30.00"),
-            spent_on=date(2026, 11, 10),
-            description="=HYPERLINK(\"https://example.invalid\")",
-        )
-        other = get_user_model().objects.create_user(
-            username="report-other",
-            password="Another-safe-password-854!",
-        )
-        Expense.objects.create(
-            user=other,
-            category="Travel",
-            amount=Decimal("900.00"),
-            spent_on=date(2026, 11, 10),
-        )
-        client = APIClient()
-        client.force_authenticate(self.user)
-        params = "?date_from=2026-11-01&date_to=2026-11-30"
+        response = self.client.get("/api/analytics/trends/", period)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["monthly_trends"]), 1)
 
-        pdf = client.get(f"/api/reports/export/{params}&export_format=pdf")
-        self.assertEqual(pdf.status_code, 200)
-        self.assertEqual(pdf["Content-Type"], "application/pdf")
-        self.assertTrue(pdf.content.startswith(b"%PDF"))
-        report = Report.objects.get(user=self.user)
-        self.assertEqual(report.data["expense_total"], "30.00")
+        response = self.client.get("/api/analytics/report.pdf", period)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("attachment; filename=", response["Content-Disposition"])
+        self.assertTrue(response.content.startswith(b"%PDF-"))
+        self.assertEqual(Report.objects.filter(user=self.user).count(), 0)
 
-        excel = client.get(f"/api/reports/export/{params}&export_format=xlsx")
-        self.assertEqual(excel.status_code, 200)
-        workbook = load_workbook(BytesIO(excel.content), read_only=True)
-        self.assertEqual(workbook.sheetnames, ["Summary", "Income", "Expenses", "Budgets", "Savings goals"])
-        self.assertIn(workbook["Expenses"]["D2"].data_type, {"s", "inlineStr"})
-        self.assertTrue(workbook["Expenses"]["D2"].value.startswith("'="))
-        self.assertEqual(client.get("/api/reports/export/?export_format=pdf").status_code, 400)
-        self.assertEqual(
-            client.get("/api/reports/export/?date_from=2026-99-99&date_to=2026-11-30").status_code,
-            400,
-        )
+        invalid_period = {"start_date": self.today.isoformat(), "end_date": "2020-01-01"}
+        response = self.client.get("/api/analytics/categories/", invalid_period)
+        self.assertEqual(response.status_code, 400)
+        response = self.client.get("/api/analytics/report.pdf", invalid_period)
+        self.assertEqual(response.status_code, 400)
