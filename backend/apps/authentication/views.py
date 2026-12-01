@@ -95,7 +95,7 @@ class UserRoleView(APIView):
         user.role = new_role
         user.save()
 
-        # a pending premium request is finished once the user is premium or admin
+        # close any old premium request, now that the user is premium or admin
         if new_role in ['premium', 'admin']:
             PremiumRequest.objects.filter(user=user, status='pending').update(status='approved')
 
@@ -109,101 +109,3 @@ class UserRoleView(APIView):
 
         serializer = UserSerializer(user)
         return Response(serializer.data)
-
-
-class PremiumRequestView(APIView):
-
-    def get(self, request):
-        latest = PremiumRequest.objects.filter(user=request.user).order_by('-id').first()
-
-        status_text = 'none'
-        if latest is not None:
-            if latest.status == 'pending':
-                status_text = 'pending'
-            elif latest.status == 'declined':
-                status_text = 'declined'
-
-        return Response({'role': request.user.role, 'status': status_text})
-
-    def post(self, request):
-        if request.user.role != 'student':
-            return Response(
-                {'error': 'You already have premium or admin access.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        already_pending = PremiumRequest.objects.filter(user=request.user, status='pending').exists()
-        if already_pending:
-            return Response(
-                {'error': 'You already have a pending request.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        PremiumRequest.objects.create(user=request.user)
-
-        title = 'Premium request from ' + request.user.username
-        message = (
-            request.user.username + ' (' + request.user.email + ') asked for premium access. '
-            'You can approve or decline the request on the Users page.'
-        )
-        notify_admins('premium_request', title, message)
-
-        return Response({'status': 'pending'}, status=status.HTTP_201_CREATED)
-
-
-class PremiumRequestListView(APIView):
-    permission_classes = [IsAdmin]
-
-    def get(self, request):
-        pending = PremiumRequest.objects.filter(status='pending').order_by('created_at')
-
-        result = []
-        for item in pending:
-            result.append({
-                'id': item.id,
-                'username': item.user.username,
-                'email': item.user.email,
-                'requested_at': item.created_at.isoformat(),
-            })
-        return Response(result)
-
-
-class PremiumRequestDecisionView(APIView):
-    permission_classes = [IsAdmin]
-
-    def put(self, request, pk):
-        premium_request = PremiumRequest.objects.filter(id=pk, status='pending').first()
-        if premium_request is None:
-            return Response(
-                {'error': 'Request not found or already handled.'},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        decision = request.data.get('decision')
-        if decision not in ['approve', 'decline']:
-            return Response(
-                {'error': 'Decision must be approve or decline.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        user = premium_request.user
-
-        if decision == 'approve':
-            if user.role == 'student':
-                user.role = 'premium'
-                user.save()
-            premium_request.status = 'approved'
-            premium_request.save()
-
-            title = 'Premium request approved'
-            message = 'An admin approved your request. You now have premium access, including report downloads.'
-        else:
-            premium_request.status = 'declined'
-            premium_request.save()
-
-            title = 'Premium request declined'
-            message = 'An admin declined your premium request. You can send a new request later.'
-
-        create_notification(user, 'premium_decision', title, message)
-
-        return Response({'message': 'Request handled.'})

@@ -7,11 +7,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.analytics.helpers import MONTH_NAMES, get_month_summary
+from apps.notifications.helpers import create_notification, send_email_in_background
 from apps.notifications.helpers import create_notification
 from common.permissions import IsPremiumOrAdmin
 from .builders import build_excel, build_pdf
 from .models import Report
 from .serializers import ReportRequestSerializer
+
 
 
 def make_report_info(report):
@@ -107,3 +109,39 @@ class ReportDownloadView(APIView):
 
         file_name = os.path.basename(report.file.name)
         return FileResponse(opened_file, as_attachment=True, filename=file_name)
+
+class ReportEmailView(APIView):
+    permission_classes = [IsPremiumOrAdmin]
+
+    def post(self, request, pk):
+        report = Report.objects.filter(id=pk, user=request.user).first()
+        if report is None:
+            return Response({'error': 'Report not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if not request.user.email:
+            return Response(
+                {'error': 'Your account has no email address.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            opened_file = report.file.open('rb')
+            file_bytes = opened_file.read()
+            opened_file.close()
+        except FileNotFoundError:
+            return Response(
+                {'error': 'The report file is missing. Generate it again.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        file_name = os.path.basename(report.file.name)
+        label = MONTH_NAMES[report.month - 1] + ' ' + str(report.year)
+        subject = 'BudgetBuddy: your ' + label + ' report'
+        body = (
+            'Hello ' + request.user.username + ',\n\n'
+            'Your ' + label + ' report is attached.\n\n- BudgetBuddy'
+        )
+
+        send_email_in_background(request.user.email, subject, body, [(file_name, file_bytes)])
+
+        return Response({'message': 'The report is being sent to ' + request.user.email + '.'})

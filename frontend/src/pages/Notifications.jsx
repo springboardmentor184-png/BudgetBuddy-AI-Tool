@@ -12,6 +12,7 @@ const typeNames = {
   role_changed: 'Role changed',
   premium_request: 'Premium request',
   premium_decision: 'Premium decision',
+  payment: 'Payment',
 }
 
 function Notifications() {

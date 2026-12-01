@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'apps.analytics',
     'apps.notifications',
     'apps.reports',
+    'apps.payments',
 ]
 AUTH_USER_MODEL = 'authentication.User'
 MIDDLEWARE = [

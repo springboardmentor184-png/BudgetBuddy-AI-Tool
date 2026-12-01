@@ -13,6 +13,7 @@ TYPE_CHOICES = [
     ('role_changed', 'Role Changed'),
     ('premium_request', 'Premium Request'),
     ('premium_decision', 'Premium Decision'),
+    ('payment', 'Payment'),
 ]
 
 class Notification(TimeStampedModel):

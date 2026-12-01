@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
-import PremiumRequestBox from '../components/PremiumRequestBox'
+import UpgradeBox from '../components/UpgradeBox'
 
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -99,6 +99,21 @@ function Reports() {
     setMessage('Report deleted.')
     loadReports()
   }
+  async function handleEmail(id) {
+    setMessage('')
+    setError('')
+
+    try {
+      const response = await api.post('/reports/' + id + '/email/')
+      setMessage(response.data.message)
+    } catch (err) {
+      if (err.response && err.response.data.error) {
+        setError(err.response.data.error)
+      } else {
+        setError('Could not send the email.')
+      }
+    }
+  }
 
   if (role === null) {
     return <p>Loading...</p>
@@ -112,10 +127,10 @@ function Reports() {
         <div className="section">
           <h3>Reports are a premium feature</h3>
           <p className="muted">
-            Premium users can generate and download monthly PDF and Excel reports with their
-            income, expenses, budgets and savings. Send a request, and an admin will review it.
+            Premium users can generate monthly PDF and Excel reports with their income, expenses,
+            budgets and savings, download them, and email them to themselves.
           </p>
-          <PremiumRequestBox />
+          <UpgradeBox />
         </div>
       </div>
     )
@@ -200,6 +215,9 @@ function Reports() {
                     <td>
                       <button className="btn-edit" onClick={() => handleDownload(r)}>
                         Download
+                      </button>
+                        <button className="btn-edit" onClick={() => handleEmail(r.id)}>
+                        Email me
                       </button>
                       <button className="btn-delete" onClick={() => handleDelete(r.id)}>
                         Delete

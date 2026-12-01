@@ -4,7 +4,6 @@ import api from '../services/api'
 function Users() {
   const [users, setUsers] = useState([])
   const [stats, setStats] = useState(null)
-  const [requests, setRequests] = useState([])
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
@@ -26,19 +25,9 @@ function Users() {
     }
   }
 
-  async function loadRequests() {
-    try {
-      const response = await api.get('/auth/premium-requests/')
-      setRequests(response.data)
-    } catch (err) {
-      setRequests([])
-    }
-  }
-
   useEffect(() => {
     loadUsers()
     loadStats()
-    loadRequests()
   }, [])
 
   async function changeRole(userId, newRole) {
@@ -50,37 +39,11 @@ function Users() {
       setMessage('Role updated. The user has been notified.')
       loadUsers()
       loadStats()
-      loadRequests()
     } catch (err) {
       if (err.response && err.response.data.error) {
         setError(err.response.data.error)
       } else {
         setError('Could not change the role.')
-      }
-    }
-  }
-
-  async function handleDecision(requestId, decision) {
-    setMessage('')
-    setError('')
-
-    try {
-      await api.put('/auth/premium-requests/' + requestId + '/', { decision: decision })
-
-      if (decision === 'approve') {
-        setMessage('Request approved. The user is now premium and has been notified.')
-      } else {
-        setMessage('Request declined. The user has been notified.')
-      }
-
-      loadUsers()
-      loadStats()
-      loadRequests()
-    } catch (err) {
-      if (err.response && err.response.data.error) {
-        setError(err.response.data.error)
-      } else {
-        setError('Could not handle the request.')
       }
     }
   }
@@ -118,32 +81,10 @@ function Users() {
       {error && <div className="error">{error}</div>}
 
       <div className="section">
-        <h3>{'Premium requests (' + requests.length + ')'}</h3>
-
-        {requests.length === 0 && (
-          <p className="muted">No pending requests.</p>
-        )}
-
-        {requests.map((r) => (
-          <div className="budget-item" key={r.id}>
-            <div className="budget-top">
-              <b>{r.username}</b>
-              <span>{new Date(r.requested_at).toLocaleString()}</span>
-            </div>
-            <p className="muted">{r.email}</p>
-            <button className="btn-edit" onClick={() => handleDecision(r.id, 'approve')}>
-              Approve
-            </button>
-            <button className="btn-delete" onClick={() => handleDecision(r.id, 'decline')}>
-              Decline
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <div className="section list-section">
         <h3>All users</h3>
-        <p className="muted">Only admins can see this page. Change a user's role from the list.</p>
+        <p className="muted">
+          Students become premium by paying on the Reports page. Use the dropdown only for special cases.
+        </p>
 
         <div className="table-wrap">
           <table className="user-table">
