@@ -16,7 +16,9 @@ class SavingsGoalContributionSerializer(serializers.Serializer):
 
 class SavingsGoalSerializer(serializers.ModelSerializer):
     remaining = serializers.SerializerMethodField()
+    remaining_amount = serializers.SerializerMethodField()
     completion_percent = serializers.SerializerMethodField()
+    progress_percent = serializers.SerializerMethodField()
     status_label = serializers.SerializerMethodField()
 
     class Meta:
@@ -28,19 +30,35 @@ class SavingsGoalSerializer(serializers.ModelSerializer):
             "current_amount",
             "target_date",
             "remaining",
+            "remaining_amount",
             "completion_percent",
+            "progress_percent",
             "status_label",
             "created_at",
         )
-        read_only_fields = ("id", "remaining", "completion_percent", "status_label", "created_at")
+        read_only_fields = (
+            "id",
+            "remaining",
+            "remaining_amount",
+            "completion_percent",
+            "progress_percent",
+            "status_label",
+            "created_at",
+        )
 
     def get_remaining(self, obj):
         return max(obj.target_amount - obj.current_amount, 0)
+
+    def get_remaining_amount(self, obj):
+        return self.get_remaining(obj)
 
     def get_completion_percent(self, obj):
         if not obj.target_amount:
             return 0
         return round(float(obj.current_amount / obj.target_amount * 100), 1)
+
+    def get_progress_percent(self, obj):
+        return self.get_completion_percent(obj)
 
     def get_status_label(self, obj):
         if obj.current_amount >= obj.target_amount:

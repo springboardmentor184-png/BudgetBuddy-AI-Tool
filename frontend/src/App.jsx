@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import api from './api'
+import api, { formatApiError } from './api'
 import Dashboard from './Dashboard'
 import { unregisterFCMDevice } from './firebaseMessaging'
 
@@ -8,24 +8,6 @@ const initialForm = {
   email: '',
   password: '',
   password_confirm: '',
-}
-
-function getErrorMessage(error) {
-  const data = error.response?.data
-  if (!data) {
-    return 'Could not connect to the API. Check that the backend is running.'
-  }
-
-  return Object.entries(data)
-    .map(([key, value]) => {
-      const message = Array.isArray(value)
-        ? value.join(', ')
-        : typeof value === 'object'
-          ? JSON.stringify(value)
-          : value
-      return `${key}: ${message}`
-    })
-    .join(' | ')
 }
 
 export default function App() {
@@ -83,7 +65,10 @@ export default function App() {
       }))
       setMessage('Login successful.')
     } catch (error) {
-      setMessage(getErrorMessage(error))
+      setMessage(formatApiError(
+        error.response?.data,
+        'Could not connect to the API. Check that the backend is running.',
+      ))
     } finally {
       setBusy(false)
     }

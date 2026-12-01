@@ -1,5 +1,32 @@
 import axios from 'axios'
 
+export function formatApiError(data, fallback) {
+  if (typeof data === 'string') {
+    const message = data.trim()
+    if (!message) return fallback
+    if (/<(?:!doctype\s+html|html\b|head\b|body\b)/i.test(message)) {
+      return 'The server encountered an error. Please try again later.'
+    }
+    return message
+  }
+
+  if (data && typeof data === 'object') {
+    if (typeof data.detail === 'string') return formatApiError(data.detail, fallback)
+    return Object.entries(data)
+      .map(([key, value]) => {
+        const message = Array.isArray(value)
+          ? value.join(', ')
+          : typeof value === 'object'
+            ? JSON.stringify(value)
+            : value
+        return `${key}: ${message}`
+      })
+      .join(' | ') || fallback
+  }
+
+  return fallback
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api',
   headers: { 'Content-Type': 'application/json' },

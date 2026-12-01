@@ -20,8 +20,15 @@ class SavingsGoalViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+    @action(detail=True, methods=["post"], url_path="contribute")
+    def contribute(self, request, pk=None):
+        return self._add_money(request, pk)
+
     @action(detail=True, methods=["post"], url_path="add-money")
     def add_money(self, request, pk=None):
+        return self._add_money(request, pk)
+
+    def _add_money(self, request, pk):
         serializer = SavingsGoalContributionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         amount = serializer.validated_data["amount"]

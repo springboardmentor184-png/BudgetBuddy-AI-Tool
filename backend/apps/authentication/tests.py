@@ -11,7 +11,7 @@ from apps.budgets.models import Budget
 from apps.expenses.models import Expense
 from apps.goals.models import SavingsGoal
 from apps.incomes.models import Income
-from apps.notifications.models import Notification
+from apps.notifications.models import FCMDevice, Notification
 from apps.profiles.models import Profile
 from apps.analytics.models import Report
 
@@ -63,7 +63,7 @@ class MilestoneSchemaTests(TestCase):
         self.assertEqual(self.user.expenses.get(), expense)
         self.assertEqual(self.user.budgets.get(), budget)
         self.assertEqual(self.user.savings_goals.get(), goal)
-        self.assertEqual(self.user.notifications.get(), notification)
+        self.assertEqual(self.user.notifications.get(title="Welcome"), notification)
         self.assertEqual(self.user.reports.get(), report)
 
     def test_income_amount_must_be_positive(self):
@@ -259,6 +259,24 @@ class FinanceWorkflowApiTests(TestCase):
 
         response = self.client.post(f"/api/notifications/{private_notification.id}/mark_read/")
         self.assertEqual(response.status_code, 404)
+
+    def test_push_device_registration_and_removal_are_owner_scoped(self):
+        token = "test-browser-token"
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post("/api/notifications/devices/", {"token": token}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(FCMDevice.objects.filter(user=self.user, token=token).exists())
+
+        other_client = APIClient()
+        other_client.force_authenticate(user=self.other_user)
+        response = other_client.delete("/api/notifications/devices/", {"token": token}, format="json")
+        self.assertEqual(response.status_code, 204)
+        self.assertTrue(FCMDevice.objects.filter(user=self.user, token=token).exists())
+
+        response = self.client.delete("/api/notifications/devices/", {"token": token}, format="json")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(FCMDevice.objects.filter(token=token).exists())
 
     def test_income_creation_sends_email_after_commit(self):
         with self.captureOnCommitCallbacks(execute=True):

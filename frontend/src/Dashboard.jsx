@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react'
-import api from './api'
+import api, { formatApiError } from './api'
+import {
+  isFCMConfigured,
+  listenForPushMessages,
+  registerFCMDevice,
+  unregisterFCMDevice,
+} from './firebaseMessaging'
 
 const dateNow = () => new Date().toLocaleDateString('en-CA')
 const monthStart = () => `${dateNow().slice(0, 8)}01`
@@ -31,19 +37,31 @@ const incomeSources = [
   'Other',
 ]
 const emptyBudget = () => ({ name: 'Monthly budget', amount: '', start_date: monthStart(), end_date: dateNow() })
+const recentExpenseRows = (summary) => (summary.recent_transactions || [])
+  .filter((transaction) => transaction.type === 'expense')
+  .map((transaction) => ({
+    id: Number(transaction.id.replace('expense-', '')),
+    category: transaction.label,
+    spent_on: transaction.date,
+    amount: transaction.amount,
+  }))
 
 export default function Dashboard({ onLogout }) {
   const [page, setPage] = useState('Overview')
   const [profile, setProfile] = useState({ currency: 'INR', display_name: '' })
   const [summary, setSummary] = useState({})
   const [expenses, setExpenses] = useState([])
+  const [expensesLoaded, setExpensesLoaded] = useState(false)
   const [incomes, setIncomes] = useState([])
+  const [incomesLoaded, setIncomesLoaded] = useState(false)
   const [budgets, setBudgets] = useState([])
   const [goals, setGoals] = useState([])
   const [notifications, setNotifications] = useState([])
   const [analytics, setAnalytics] = useState({ monthly_trends: [], category_breakdown: [] })
   const [notice, setNotice] = useState('')
   const [downloadingPdf, setDownloadingPdf] = useState(false)
+  const [pushEnabled, setPushEnabled] = useState(() => Boolean(localStorage.getItem('bb_fcm_token')))
+  const [pushBusy, setPushBusy] = useState(false)
   const [expense, setExpense] = useState(emptyExpense)
   const [income, setIncome] = useState(emptyIncome)
   const [budget, setBudget] = useState(emptyBudget)
@@ -56,36 +74,90 @@ export default function Dashboard({ onLogout }) {
       const response = await api.get('/notifications/')
       setNotifications(response.data)
     } catch (error) {
-      setNotice(error.response?.data?.detail || 'Could not load notifications.')
+      setNotice(formatApiError(error.response?.data, 'Could not load notifications.'))
     }
   }
 
   async function refresh() {
     const notificationsRequest = refreshNotifications()
     try {
-      const [p, s, e, i, b, g, a] = await Promise.all([
+      const requests = [
         api.get('/profiles/me/'),
         api.get('/dashboard/summary/'),
-        api.get('/expenses/'),
-        api.get('/incomes/'),
         api.get('/budgets/'),
         api.get('/goals/'),
         api.get('/analytics/overview/'),
-      ])
+      ]
+      if (expensesLoaded) requests.push(api.get('/expenses/'))
+      if (incomesLoaded) requests.push(api.get('/incomes/'))
+      const responses = await Promise.all(requests)
+      const [p, s, b, g, a] = responses
       setProfile(p.data)
       setSummary(s.data)
-      setExpenses(e.data)
-      setIncomes(i.data)
+      let responseIndex = 5
+      if (expensesLoaded) setExpenses(responses[responseIndex++].data)
+      else setExpenses(recentExpenseRows(s.data))
+      if (incomesLoaded) setIncomes(responses[responseIndex].data)
       setBudgets(b.data)
       setGoals(g.data)
       setAnalytics(a.data)
       await notificationsRequest
     } catch (error) {
-      setNotice(error.response?.data?.detail || 'Could not load your data. Please check the API and log in again.')
+      setNotice(formatApiError(
+        error.response?.data,
+        'Could not load your data. Please check the API and log in again.',
+      ))
+    }
+  }
+
+  async function openPage(name) {
+    setPage(name)
+    setNotice('')
+    try {
+      if (name === 'Expenses' && !expensesLoaded) {
+        const response = await api.get('/expenses/')
+        setExpenses(response.data)
+        setExpensesLoaded(true)
+      }
+      if (name === 'Income' && !incomesLoaded) {
+        const response = await api.get('/incomes/')
+        setIncomes(response.data)
+        setIncomesLoaded(true)
+      }
+      if (name === 'Notifications') refreshNotifications()
+    } catch (error) {
+      setNotice(formatApiError(error.response?.data, `Could not load ${name.toLowerCase()}.`))
     }
   }
 
   useEffect(() => { refresh() }, [])
+
+  useEffect(() => {
+    if (!pushEnabled) return undefined
+    return listenForPushMessages((payload) => {
+      setNotice(payload.title ? `${payload.title}${payload.body ? `: ${payload.body}` : ''}` : 'New financial notification received.')
+      refreshNotifications()
+    })
+  }, [pushEnabled])
+
+  async function togglePushNotifications() {
+    setPushBusy(true)
+    try {
+      if (pushEnabled) {
+        await unregisterFCMDevice()
+        setPushEnabled(false)
+        setNotice('Browser push notifications disabled on this device.')
+      } else {
+        await registerFCMDevice()
+        setPushEnabled(true)
+        setNotice('Browser push notifications enabled.')
+      }
+    } catch (error) {
+      setNotice(error.message || 'Could not update browser notification settings.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
 
   async function save(path, data, reset, successMessage) {
     const { id, ...payload } = data
@@ -96,7 +168,7 @@ export default function Dashboard({ onLogout }) {
       await refresh()
       setNotice(successMessage || (id ? 'Changes saved.' : 'Saved.'))
     } catch (error) {
-      setNotice(JSON.stringify(error.response?.data || 'Could not save this record.'))
+      setNotice(formatApiError(error.response?.data, 'Could not save this record.'))
     }
   }
 
@@ -107,7 +179,7 @@ export default function Dashboard({ onLogout }) {
       await refresh()
       setNotice('Record deleted.')
     } catch (error) {
-      setNotice(error.response?.data?.detail || 'Could not delete this record.')
+      setNotice(formatApiError(error.response?.data, 'Could not delete this record.'))
     }
   }
 
@@ -118,7 +190,7 @@ export default function Dashboard({ onLogout }) {
       await refresh()
       setNotice('Profile updated.')
     } catch (error) {
-      setNotice(JSON.stringify(error.response?.data || 'Could not update profile.'))
+      setNotice(formatApiError(error.response?.data, 'Could not update profile.'))
     }
   }
 
@@ -131,7 +203,7 @@ export default function Dashboard({ onLogout }) {
       await refresh()
       setNotice('Savings contribution added.')
     } catch (error) {
-      setNotice(JSON.stringify(error.response?.data || 'Could not add this contribution.'))
+      setNotice(formatApiError(error.response?.data, 'Could not add this contribution.'))
     }
   }
 
@@ -142,7 +214,7 @@ export default function Dashboard({ onLogout }) {
         item.id === notificationId ? response.data : item
       )))
     } catch (error) {
-      setNotice(error.response?.data?.detail || 'Could not update this notification.')
+      setNotice(formatApiError(error.response?.data, 'Could not update this notification.'))
     }
   }
 
@@ -152,7 +224,7 @@ export default function Dashboard({ onLogout }) {
       setNotifications((current) => current.map((item) => ({ ...item, is_read: true })))
       setNotice('All notifications marked as read.')
     } catch (error) {
-      setNotice(error.response?.data?.detail || 'Could not update notifications.')
+      setNotice(formatApiError(error.response?.data, 'Could not update notifications.'))
     }
   }
 
@@ -166,7 +238,7 @@ export default function Dashboard({ onLogout }) {
       setAnalytics(response.data)
       setNotice('')
     } catch (error) {
-      setNotice(JSON.stringify(error.response?.data || 'Could not load analytics.'))
+      setNotice(formatApiError(error.response?.data, 'Could not load analytics.'))
     }
   }
 
@@ -193,10 +265,10 @@ export default function Dashboard({ onLogout }) {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       setNotice('PDF report downloaded.')
     } catch (error) {
-      const message = error.response?.data instanceof Blob
+      const data = error.response?.data instanceof Blob
         ? await error.response.data.text()
-        : JSON.stringify(error.response?.data || 'Could not download the PDF report.')
-      setNotice(message)
+        : error.response?.data
+      setNotice(formatApiError(data, 'Could not download the PDF report.'))
     } finally {
       setDownloadingPdf(false)
     }
@@ -216,15 +288,15 @@ export default function Dashboard({ onLogout }) {
         <div><p className="eyebrow">YOUR MONEY, MORE INTENTIONAL</p><h1>{page === 'Overview' ? 'Your money at a glance' : page}</h1><p className="muted">Keep your day-to-day money organized in one place.</p></div>
         <span className="date-chip">{new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</span>
       </div>
-      <nav className="tabs" aria-label="Finance sections">{pages.map((name) => <button key={name} className={page === name ? 'tab active' : 'tab'} onClick={() => { setPage(name); setNotice(''); if (name === 'Notifications') refreshNotifications() }}>{name}{name === 'Notifications' && unreadCount > 0 ? ` (${unreadCount})` : ''}</button>)}</nav>
+      <nav className="tabs" aria-label="Finance sections">{pages.map((name) => <button key={name} className={page === name ? 'tab active' : 'tab'} onClick={() => openPage(name)}>{name}{name === 'Notifications' && unreadCount > 0 ? ` (${unreadCount})` : ''}</button>)}</nav>
       {notice && <p className="message" role="status">{notice}</p>}
 
       {page === 'Overview' && <>
         <section className="stat-grid">
-          <Stat title="Income recorded" value={summary.income} currency={currency}/>
-          <Stat title="Expenses recorded" value={summary.expenses} currency={currency}/>
-          <Stat title="Net this month" value={summary.net} currency={currency}/>
-          <article className="stat-card"><span>Active budgets</span><strong>{summary.active_budgets || 0}</strong><small>{unreadCount} unread notification{unreadCount === 1 ? '' : 's'}</small></article>
+          <Stat title="Income recorded" value={analytics.income} currency={currency}/>
+          <Stat title="Expenses recorded" value={analytics.expenses} currency={currency}/>
+          <Stat title="Net for period" value={analytics.net} currency={currency}/>
+          <article className="stat-card"><span>Active budgets</span><strong>{summary.active_budgets || 0}</strong><small>Active today · {unreadCount} unread notification{unreadCount === 1 ? '' : 's'}</small></article>
         </section>
         <article className="panel analytics-filter"><div><h2>Overview report</h2><p>Choose a date range to update your charts or download a PDF report.</p></div><form onSubmit={loadAnalytics} className="inline-form">
           <label>From<input type="date" value={analyticsPeriod.start_date} onChange={(event) => setAnalyticsPeriod({ ...analyticsPeriod, start_date: event.target.value })}/></label>
@@ -237,12 +309,12 @@ export default function Dashboard({ onLogout }) {
         <section className="panel chart-panel"><div className="section-heading"><div><h2>Income and spending</h2><p>Monthly comparison</p></div></div><TrendChart rows={analytics.monthly_trends} currency={currency}/></section>
         <article className="panel chart-panel"><h2>Spending by category</h2><p>Share of total spending for the selected period.</p><CategoryChart rows={analytics.category_breakdown} currency={currency}/></article>
         <section className="dash-grid">
-          <article className="panel"><div className="section-heading"><div><h2>Recent expenses</h2><p>Latest spending activity</p></div><button className="link" onClick={() => setPage('Expenses')}>See all</button></div><Records rows={expenses.slice(0, 5)} type="expense" currency={currency} onDelete={(id) => remove('/expenses/', id)} onEdit={(row) => { setExpense(row); setPage('Expenses') }}/></article>
-          <article className="panel"><div className="section-heading"><div><h2>Savings goals</h2><p>Track progress toward your goals</p></div><button className="link" onClick={() => setPage('Goals')}>Manage</button></div><GoalRows rows={goals.slice(0, 3)} currency={currency}/></article>
+          <article className="panel"><div className="section-heading"><div><h2>Recent expenses</h2><p>Latest spending activity</p></div><button className="link" onClick={() => openPage('Expenses')}>See all</button></div><Records rows={expenses.slice(0, 5)} type="expense" currency={currency} onDelete={(id) => remove('/expenses/', id)} onEdit={(row) => { setExpense(row); openPage('Expenses') }}/></article>
+          <article className="panel"><div className="section-heading"><div><h2>Savings goals</h2><p>Track progress toward your goals</p></div><button className="link" onClick={() => openPage('Goals')}>Manage</button></div><GoalRows rows={goals.slice(0, 3)} currency={currency}/></article>
         </section>
         <section className="dash-grid">
-          <article className="panel"><div className="section-heading"><div><h2>Budgets</h2><p>Spending plan progress and alerts</p></div><button className="link" onClick={() => setPage('Budgets')}>Manage</button></div><BudgetRows rows={budgets.slice(0, 4)} currency={currency} onDelete={(id) => remove('/budgets/', id)} onEdit={(row) => { setBudget(row); setPage('Budgets') }}/></article>
-          <article className="panel"><div className="section-heading"><div><h2>Notifications</h2><p>Budget and savings activity</p></div><button className="link" onClick={() => setPage('Notifications')}>See all</button></div><NotificationRows rows={notifications.slice(0, 4)} onMarkRead={markNotificationRead}/></article>
+          <article className="panel"><div className="section-heading"><div><h2>Budgets</h2><p>Spending plan progress and alerts</p></div><button className="link" onClick={() => openPage('Budgets')}>Manage</button></div><BudgetRows rows={budgets.slice(0, 4)} currency={currency} onDelete={(id) => remove('/budgets/', id)} onEdit={(row) => { setBudget(row); openPage('Budgets') }}/></article>
+          <article className="panel"><div className="section-heading"><div><h2>Notifications</h2><p>Budget and savings activity</p></div><button className="link" onClick={() => openPage('Notifications')}>See all</button></div><NotificationRows rows={notifications.slice(0, 4)} onMarkRead={markNotificationRead}/></article>
         </section>
       </>}
 
@@ -302,12 +374,19 @@ export default function Dashboard({ onLogout }) {
         <NotificationRows rows={notifications} onMarkRead={markNotificationRead} onDelete={(id) => remove('/notifications/', id)}/>
       </article>}
 
-      {page === 'Profile' && <section className="panel profile-panel"><h2>Profile & preferences</h2><p>Set your display name, currency, and optional monthly allowance.</p><form onSubmit={saveProfile}>
-        <label>Display name<input value={profile.display_name || ''} onChange={(event) => setProfile({ ...profile, display_name: event.target.value })}/></label>
-        <label>Currency code<input maxLength="3" minLength="3" value={profile.currency || 'INR'} onChange={(event) => setProfile({ ...profile, currency: event.target.value.toUpperCase() })}/></label>
-        <label>Monthly allowance<input type="number" min="0" step="0.01" value={profile.allowance_amount || ''} onChange={(event) => setProfile({ ...profile, allowance_amount: event.target.value || null })}/></label>
-        <button className="primary">Save profile</button>
-      </form></section>}
+      {page === 'Profile' && <>
+        <section className="panel profile-panel"><h2>Profile & preferences</h2><p>Set your display name, currency, and optional monthly allowance.</p><form onSubmit={saveProfile}>
+          <label>Display name<input value={profile.display_name || ''} onChange={(event) => setProfile({ ...profile, display_name: event.target.value })}/></label>
+          <label>Currency code<input maxLength="3" minLength="3" value={profile.currency || 'INR'} onChange={(event) => setProfile({ ...profile, currency: event.target.value.toUpperCase() })}/></label>
+          <label>Monthly allowance<input type="number" min="0" step="0.01" value={profile.allowance_amount || ''} onChange={(event) => setProfile({ ...profile, allowance_amount: event.target.value || null })}/></label>
+          <button className="primary">Save profile</button>
+        </form></section>
+        <section className="panel profile-panel"><h2>Browser notifications</h2>
+          {isFCMConfigured()
+            ? <><p>Receive financial alerts in this browser when it is open or in the background.</p><button type="button" className="secondary" onClick={togglePushNotifications} disabled={pushBusy}>{pushBusy ? 'Updating…' : pushEnabled ? 'Disable browser alerts' : 'Enable browser alerts'}</button></>
+            : <p>Browser alerts are not configured. Add the Firebase web settings and VAPID key to the frontend environment to enable them.</p>}
+        </section>
+      </>}
       <footer>BudgetBuddy · Your financial records are private to your account</footer>
     </div>
   </main>

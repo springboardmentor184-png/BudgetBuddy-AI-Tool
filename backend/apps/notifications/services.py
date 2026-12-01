@@ -4,6 +4,7 @@ import smtplib
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
+from django.utils import timezone
 
 from .models import FCMDevice, Notification
 
@@ -41,6 +42,7 @@ def create_notification(
     if created:
         transaction.on_commit(
             lambda: _dispatch_notification(
+                notification_id=notification.pk,
                 user_id=user.pk,
                 recipient=user.email if email else "",
                 title=title,
@@ -51,20 +53,25 @@ def create_notification(
     return notification, created
 
 
-def _dispatch_notification(*, user_id, recipient, title, message):
+def _dispatch_notification(*, notification_id, user_id, recipient, title, message):
     if recipient:
-        _send_notification_email(
+        sent = _send_notification_email(
             user_id=user_id,
             recipient=recipient,
             title=title,
             message=message,
         )
+        if sent and settings.EMAIL_BACKEND != "django.core.mail.backends.console.EmailBackend":
+            Notification.objects.filter(
+                pk=notification_id,
+                email_sent_at__isnull=True,
+            ).update(email_sent_at=timezone.now())
     _send_notification_push(user_id=user_id, title=title, message=message)
 
 
 def _send_notification_email(*, user_id, recipient, title, message):
     try:
-        send_mail(
+        sent_count = send_mail(
             subject=f"BudgetBuddy: {title}",
             message=message,
             from_email=None,
@@ -73,6 +80,17 @@ def _send_notification_email(*, user_id, recipient, title, message):
         )
     except (OSError, smtplib.SMTPException, ValueError):
         logger.exception("Could not send BudgetBuddy email notification to user %s", user_id)
+        return False
+
+    if sent_count != 1:
+        logger.error("Email backend did not accept the notification for user %s", user_id)
+        return False
+    if settings.EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+        logger.warning(
+            "Notification email for user %s was printed to the backend console only; SMTP is not configured.",
+            user_id,
+        )
+    return True
 
 
 def _get_firebase_app():

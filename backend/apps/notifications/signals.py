@@ -8,6 +8,7 @@ from django.utils import timezone
 from apps.budgets.models import Budget
 from apps.expenses.models import Expense
 from apps.goals.models import SavingsGoal
+from apps.incomes.models import Income
 
 from .services import create_notification
 
@@ -28,40 +29,56 @@ def _check_budget_alerts(budget):
     if utilization >= Decimal("100"):
         create_notification(
             user=budget.user,
-            title=f"Budget exceeded: {budget.name}",
-            message=f"You have spent {spent} against your {budget.amount} budget for {budget.name}.",
+            title=f"Budget alert: {budget.name}",
+            message=(
+                f"You have used {utilization.quantize(Decimal('0.1'))}% of this budget "
+                f"({spent} of {budget.amount})."
+            ),
             notification_type="budget_overspending",
-            dedupe_key=f"budget:{budget.pk}:overspending",
+            dedupe_key=(
+                f"budget:{budget.pk}:{budget.start_date}:{budget.end_date}:"
+                f"{budget.amount}:100"
+            ),
         )
-    elif utilization >= Decimal("80"):
+    if utilization >= Decimal("80"):
         create_notification(
             user=budget.user,
-            title=f"Budget approaching limit: {budget.name}",
-            message=f"You have used {utilization.quantize(Decimal('0.1'))}% of your {budget.name} budget.",
+            title=f"Budget alert: {budget.name}",
+            message=(
+                f"You have used {utilization.quantize(Decimal('0.1'))}% of this budget "
+                f"({spent} of {budget.amount})."
+            ),
             notification_type="budget_warning",
-            dedupe_key=f"budget:{budget.pk}:warning",
+            dedupe_key=(
+                f"budget:{budget.pk}:{budget.start_date}:{budget.end_date}:"
+                f"{budget.amount}:80"
+            ),
+            email=False,
         )
 
 
 def _check_goal_alerts(goal):
-    if goal.current_amount >= goal.target_amount:
-        create_notification(
-            user=goal.user,
-            title=f"Savings goal completed: {goal.name}",
-            message=f"You reached your {goal.target_amount} target for {goal.name}.",
-            notification_type="goal_completed",
-            dedupe_key=f"goal:{goal.pk}:completed",
-        )
-        return
-
     if goal.current_amount >= goal.target_amount * Decimal("0.8"):
         create_notification(
             user=goal.user,
             title=f"80% savings goal reached: {goal.name}",
-            message=f"You have saved {goal.current_amount} of your {goal.target_amount} target for {goal.name}.",
+            message=(
+                f"You have saved {goal.current_amount} of {goal.target_amount} "
+                f"for {goal.name}, reaching 80% of your goal."
+            ),
             notification_type="goal_progress",
             dedupe_key=f"goal:{goal.pk}:progress:80",
         )
+
+    if goal.current_amount >= goal.target_amount:
+        create_notification(
+            user=goal.user,
+            title=f"Savings goal reached: {goal.name}",
+            message=f"You reached your savings goal: {goal.name} ({goal.current_amount} of {goal.target_amount}).",
+            notification_type="goal_completed",
+            dedupe_key=f"goal:{goal.pk}:completed",
+        )
+        return
 
     if goal.target_date:
         remaining_days = (goal.target_date - timezone.localdate()).days
@@ -98,6 +115,23 @@ def notify_expense_recorded(sender, instance, created, raw=False, **kwargs):
         message=f"You recorded an expense of {instance.amount} for {instance.category} on {instance.spent_on}.",
         notification_type="expense_recorded",
         dedupe_key=f"expense:{instance.pk}:recorded",
+    )
+
+
+@receiver(post_save, sender=Income)
+def notify_income_recorded(sender, instance, created, raw=False, **kwargs):
+    if not created or raw:
+        return
+
+    create_notification(
+        user=instance.user,
+        title="Income recorded",
+        message=(
+            f"You recorded income of {instance.amount} from {instance.source} "
+            f"on {instance.received_on}."
+        ),
+        notification_type="income_recorded",
+        dedupe_key=f"income:{instance.pk}:recorded",
     )
 
 

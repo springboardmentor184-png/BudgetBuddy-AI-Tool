@@ -16,6 +16,9 @@ class BudgetSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "spent", "remaining", "utilization_percent", "created_at")
 
     def _spent(self, obj):
+        if hasattr(obj, "_spent_total"):
+            return obj._spent_total
+
         expenses = Expense.objects.filter(
             user=obj.user,
             spent_on__gte=obj.start_date,
@@ -24,7 +27,8 @@ class BudgetSerializer(serializers.ModelSerializer):
         if obj.category:
             expenses = expenses.filter(category__iexact=obj.category)
         total = expenses.aggregate(total=Sum("amount"))["total"]
-        return total or 0
+        obj._spent_total = total or 0
+        return obj._spent_total
 
     def get_spent(self, obj):
         return self._spent(obj)

@@ -18,6 +18,94 @@ from apps.goals.models import SavingsGoal
 from apps.incomes.models import Income
 
 from .models import Report
+from .services import financial_analytics, parse_period
+
+
+class AnalyticsOverviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        start, end = parse_period(request.query_params)
+        return Response(financial_analytics(request.user, start, end))
+
+
+class AnalyticsCategoriesView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        start, end = parse_period(request.query_params)
+        data = financial_analytics(request.user, start, end)
+        return Response({
+            "period": data["period"],
+            "category_breakdown": data["category_breakdown"],
+        })
+
+
+class AnalyticsTrendsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        start, end = parse_period(request.query_params)
+        data = financial_analytics(request.user, start, end)
+        return Response({
+            "period": data["period"],
+            "monthly_trends": data["monthly_trends"],
+        })
+
+
+class AnalyticsPdfReportView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        start, end = parse_period(request.query_params)
+        data = financial_analytics(request.user, start, end)
+
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import letter
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.units import inch
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+        output = BytesIO()
+        document = SimpleDocTemplate(output, pagesize=letter)
+        styles = getSampleStyleSheet()
+        elements = [
+            Paragraph("BudgetBuddy Financial Report", styles["Title"]),
+            Paragraph(f"Period: {start} to {end}", styles["Normal"]),
+            Spacer(1, 0.2 * inch),
+        ]
+        summary = [
+            ["Summary", "Amount"],
+            ["Income", str(data["income"])],
+            ["Expenses", str(data["expenses"])],
+            ["Net savings", str(data["net"])],
+            ["Savings rate", f'{data["savings_rate_percent"]}%'],
+        ]
+        summary_table = Table(summary, colWidths=[3 * inch, 2 * inch])
+        summary_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#174e42")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.lightgrey),
+            ("PADDING", (0, 0), (-1, -1), 6),
+        ]))
+        elements.extend([
+            summary_table,
+            Spacer(1, 0.2 * inch),
+            Paragraph("Spending by category", styles["Heading2"]),
+        ])
+        categories = [["Category", "Amount", "Share"]]
+        categories.extend([
+            [row["category"], str(row["amount"]), f'{row["share_percent"]}%']
+            for row in data["category_breakdown"]
+        ])
+        elements.append(Table(categories, repeatRows=1))
+        document.build(elements)
+
+        response = HttpResponse(output.getvalue(), content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="budgetbuddy-report-{start}-{end}.pdf"'
+        )
+        return response
 
 
 def _month_start(month: date) -> date:
