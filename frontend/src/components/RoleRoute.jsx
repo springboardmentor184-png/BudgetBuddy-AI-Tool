@@ -24,7 +24,7 @@ function RoleRoute({ allowedRoles, children }) {
   }
 
   if (!allowedRoles.includes(role)) {
-    return <Navigate to="/dashboard" />
+    return <Navigate to="/analytics" />
   }
 
   return children

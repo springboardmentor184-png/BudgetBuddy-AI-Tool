@@ -11,7 +11,7 @@ const sliceColors = [
   '#ef4444', '#8b5cf6', '#14b8a6', '#ec4899',
 ]
 
-function Dashboard() {
+function Analytics() {
   const [user, setUser] = useState(null)
   const [summary, setSummary] = useState(null)
   const [categories, setCategories] = useState([])
@@ -41,7 +41,7 @@ function Dashboard() {
 
         setError('')
       } catch (err) {
-          setError('Could not load the analytics. Is the backend running?')
+        setError('Could not load the analytics. Is the backend running?')
       }
     }
     load()
@@ -170,4 +170,4 @@ function Dashboard() {
   )
 }
 
-export default Dashboard
+export default Analytics
