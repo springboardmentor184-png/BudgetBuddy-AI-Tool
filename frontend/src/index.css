@@ -721,3 +721,13 @@ select:disabled {
   color: var(--text);
   cursor: default;
 }
+.chart-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 18px;
+  margin-bottom: 28px;
+}
+
+.chart-row .section {
+  min-width: 0;
+}

@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 
 const menu = [
-  { to: '/dashboard', label: 'Dashboard', roles: ['student', 'premium', 'admin'] },
+  { to: '/dashboard', label: 'Analytics', roles: ['student', 'premium', 'admin'] },
   { to: '/transactions', label: 'Transactions', roles: ['student', 'premium', 'admin'] },
   { to: '/expenses', label: 'Expenses', roles: ['student', 'premium', 'admin'] },
   { to: '/incomes', label: 'Income', roles: ['student', 'premium', 'admin'] },
@@ -14,7 +14,6 @@ const menu = [
   { to: '/categories', label: 'Categories', roles: ['student', 'premium', 'admin'] },
   { to: '/profile', label: 'Profile', roles: ['student', 'premium', 'admin'] },
   { to: '/users', label: 'Users', roles: ['admin'] },
-  { to: '/analytics', label: 'Analytics', roles: ['student', 'premium', 'admin'] },
 ]
 
 function Layout() {

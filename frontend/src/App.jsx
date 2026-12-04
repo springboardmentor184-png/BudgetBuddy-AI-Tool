@@ -8,15 +8,14 @@ import Incomes from './pages/Incomes'
 import Budgets from './pages/Budgets'
 import Goals from './pages/Goals'
 import Notifications from './pages/Notifications'
+import Reports from './pages/Reports'
 import Categories from './pages/Categories'
-import Profile from './pages/profile.jsx'
+import Profile from './pages/Profile'
 import Users from './pages/Users'
 import ProtectedRoute from './components/ProtectedRoute'
 import PublicRoute from './components/PublicRoute'
 import RoleRoute from './components/RoleRoute'
 import Layout from './components/Layout'
-import Reports from './pages/Reports'
-import Analytics from './pages/Analytics'
 
 function App() {
   return (
@@ -34,20 +33,20 @@ function App() {
           <Route path="/budgets" element={<Budgets />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/notifications" element={<Notifications />} />
+          <Route path="/reports" element={<Reports />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="/profile" element={<Profile />} />
-          <Route path="/reports" element={<Reports />} />
-          <Route path="/analytics" element={<Analytics />} />
           <Route
             path="/users"
             element={
               <RoleRoute allowedRoles={['admin']}>
                 <Users />
               </RoleRoute>
-          
             }
           />
         </Route>
+
+        <Route path="*" element={<Navigate to="/dashboard" />} />
       </Routes>
     </BrowserRouter>
   )
