@@ -3,7 +3,7 @@ import axios from "axios";
 import {
   LayoutDashboard, Wallet, TrendingUp, TrendingDown,
   Target, CreditCard, LogOut, Menu, X, Sun, Moon,
-  Plus, Trash2, RefreshCw, PiggyBank, Loader2, AlertCircle
+  Plus, Trash2, RefreshCw, PiggyBank, Loader2, AlertCircle, Bell
 } from "lucide-react";
 import {
   ResponsiveContainer, PieChart, Pie, Cell, Tooltip,
@@ -39,7 +39,6 @@ const getError = (error) =>
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem("access_token") || "");
-  // DEFAULT TO LIGHT MODE
   const [isDark, setIsDark] = useState(false); 
   const [activeTab, setActiveTab] = useState("dashboard");
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -61,6 +60,7 @@ export default function App() {
   const [budgets, setBudgets] = useState([]);
   const [goals, setGoals] = useState([]);
   const [debts, setDebts] = useState([]);
+  const [notifications, setNotifications] = useState([]); // Added Notifications
 
   const [expForm, setExpForm] = useState({
     category: "food", amount: "", description: "", is_recurring: false, recurring_day: "",
@@ -87,7 +87,7 @@ export default function App() {
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
     setToken("");
-    setExpenses([]); setIncomes([]); setBudgets([]); setGoals([]); setDebts([]);
+    setExpenses([]); setIncomes([]); setBudgets([]); setGoals([]); setDebts([]); setNotifications([]);
   };
 
   const refreshData = async () => {
@@ -100,9 +100,10 @@ export default function App() {
         axios.get(`${API}/budgets/`, authHeaders),
         axios.get(`${API}/goals/`, authHeaders),
         axios.get(`${API}/debts/`, authHeaders),
+        axios.get(`${API}/notifications/`, authHeaders), // Added notifications fetch
       ]);
 
-      const setters = [setExpenses, setIncomes, setBudgets, setGoals, setDebts];
+      const setters = [setExpenses, setIncomes, setBudgets, setGoals, setDebts, setNotifications];
       requests.forEach((result, index) => {
         if (result.status === "fulfilled") {
           const data = result.value.data;
@@ -359,7 +360,6 @@ export default function App() {
     );
   };
 
-  // Cleaned up remaining renders for brevity, matching the new UI style
   const renderBudgets = () => ( <div className="space-y-8"><div><h2 className="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">Monthly Budgets</h2></div><form onSubmit={handleAddBudget} className={`${cardClass} grid gap-5 sm:grid-cols-3`}><label className="space-y-2 sm:col-span-1"><span className="text-sm font-semibold text-gray-700 dark:text-gray-300">Category</span><select className={inputClass} value={budgetForm.category} onChange={(e) => setBudgetForm({ ...budgetForm, category: e.target.value })}>{["food", "travel", "shopping", "education", "entertainment", "other"].map((x) => <option key={x}>{x}</option>)}</select></label><div className="sm:col-span-1">{field("Limit (₹)", budgetForm.amount, (v) => setBudgetForm({ ...budgetForm, amount: v }), "Amount", "number")}</div><div className="sm:col-span-1 flex items-end"><button className={`${buttonClass} w-full`} disabled={actionLoading}>{actionLoading ? <Loader2 className="animate-spin" size={18}/> : <Plus size={18} />} Set Budget</button></div></form><div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">{budgets.map((item) => { const spent = expenses.filter((e) => e.category === item.category).reduce((sum, e) => sum + Number(e.amount || 0), 0); const limit = Number(item.amount || item.limit || 0); const percent = limit ? Math.min((spent / limit) * 100, 100) : 0; return ( <div className={cardClass} key={item.id}><div className="flex justify-between items-center mb-2"><h3 className="font-bold capitalize text-gray-900 dark:text-white">{item.category}</h3><button onClick={() => handleDelete("budgets", item.id)} className="text-gray-400 hover:text-red-500 transition-colors"><Trash2 size={18} /></button></div><p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">{money(spent)} of {money(limit)}</p><div className="h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"><div className={`h-full rounded-full transition-all duration-500 ${percent >= 100 ? "bg-red-500" : percent >= 80 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${percent}%` }} /></div><p className="mt-2 text-right text-xs font-bold text-gray-500 dark:text-gray-400">{percent.toFixed(0)}% Used</p></div> ); })}</div></div> );
   
   const renderGoals = () => ( <div className="space-y-8"><div><h2 className="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">Savings Goals</h2></div><form onSubmit={handleAddGoal} className={`${cardClass} grid gap-5 sm:grid-cols-4`}>{field("Goal Name", goalForm.name, (v) => setGoalForm({ ...goalForm, name: v }), "New laptop")}{field("Target (₹)", goalForm.target_amount, (v) => setGoalForm({ ...goalForm, target_amount: v }), "Target", "number")}{field("Saved (₹)", goalForm.saved_amount, (v) => setGoalForm({ ...goalForm, saved_amount: v }), "0", "number")}<div className="flex items-end"><button className={`${buttonClass} w-full`} disabled={actionLoading}>{actionLoading ? <Loader2 className="animate-spin" size={18}/> : <Plus size={18} />} Add Goal</button></div></form><div className="grid gap-6 md:grid-cols-2">{goals.map((goal) => { const target = Number(goal.target_amount || goal.target || 0); const saved = Number(goal.saved_amount || goal.current_amount || 0); const percent = target ? Math.min(saved / target * 100, 100) : 0; return ( <div className={cardClass} key={goal.id}><div className="flex justify-between items-center mb-2"><h3 className="font-bold text-gray-900 dark:text-white">{goal.name}</h3><button onClick={() => handleDelete("goals", goal.id)} className="text-gray-400 hover:text-red-500 transition-colors"><Trash2 size={18} /></button></div><p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">{money(saved)} of {money(target)}</p><div className="h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"><div className="h-full rounded-full bg-indigo-500 transition-all duration-500" style={{ width: `${percent}%` }} /></div><p className="mt-2 text-right text-xs font-bold text-gray-500 dark:text-gray-400">{percent.toFixed(0)}%</p></div> ); })}</div></div> );
@@ -401,6 +401,34 @@ export default function App() {
             <div className="flex items-center gap-2">
               <button onClick={refreshData} className="rounded-xl p-2.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><RefreshCw size={18} className={loading ? "animate-spin" : ""} /></button>
               
+              {/* NOTIFICATION BELL */}
+              <div className="relative group">
+                <button className="rounded-xl p-2.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors relative">
+                  <Bell size={18} />
+                  {notifications.length > 0 && (
+                    <span className="absolute top-2 right-2 flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                    </span>
+                  )}
+                </button>
+                
+                {/* NOTIFICATION DROPDOWN - WITH SCROLL FIX */}
+                {notifications.length > 0 && (
+                  <div className="absolute right-0 mt-2 w-72 bg-white border border-gray-100 rounded-xl shadow-xl p-4 hidden group-hover:block z-50 dark:bg-gray-800 dark:border-gray-700">
+                    <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-2 border-b border-gray-100 dark:border-gray-700 pb-2">Alerts</h4>
+                    <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
+                      {notifications.map((n) => (
+                        <div key={n.id} className="text-xs border-l-2 border-red-500 pl-2">
+                          <p className="font-bold text-red-600 dark:text-red-400">{n.title}</p>
+                          <p className="text-gray-600 dark:text-gray-400 mt-0.5">{n.message}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* THEME TOGGLE */}
               <button onClick={() => setIsDark(!isDark)} className="rounded-xl p-2.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
                 {isDark ? <Sun size={18} /> : <Moon size={18} />}
