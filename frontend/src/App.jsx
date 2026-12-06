@@ -2634,7 +2634,7 @@ const filteredBudgetSpent = filteredBudgetExpenses.reduce(
                   <input type="checkbox" style={{ width: "auto" }}
                     checked={profileEmailAlerts}
                     onChange={(event) => setProfileEmailAlerts(event.target.checked)} />
-                  Send me budget alert emails
+                  Send me email notifications
                 </label>
                 <button type="submit" disabled={profileSaving}>
                   {profileSaving ? "Saving..." : "Save profile"}
