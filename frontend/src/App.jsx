@@ -39,7 +39,7 @@ const getError = (error) =>
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem("access_token") || "");
-  const [isDark, setIsDark] = useState(false); 
+  const [isDark, setIsDark] = useState(false); // DEFAULTS TO LIGHT MODE
   const [activeTab, setActiveTab] = useState("dashboard");
   const [mobileMenu, setMobileMenu] = useState(false);
   
@@ -60,7 +60,7 @@ export default function App() {
   const [budgets, setBudgets] = useState([]);
   const [goals, setGoals] = useState([]);
   const [debts, setDebts] = useState([]);
-  const [notifications, setNotifications] = useState([]); // Added Notifications
+  const [notifications, setNotifications] = useState([]);
 
   const [expForm, setExpForm] = useState({
     category: "food", amount: "", description: "", is_recurring: false, recurring_day: "",
@@ -100,7 +100,7 @@ export default function App() {
         axios.get(`${API}/budgets/`, authHeaders),
         axios.get(`${API}/goals/`, authHeaders),
         axios.get(`${API}/debts/`, authHeaders),
-        axios.get(`${API}/notifications/`, authHeaders), // Added notifications fetch
+        axios.get(`${API}/notifications/`, authHeaders), 
       ]);
 
       const setters = [setExpenses, setIncomes, setBudgets, setGoals, setDebts, setNotifications];
@@ -184,21 +184,25 @@ export default function App() {
     try { await axios.post(`${API}/incomes/`, { ...incomeForm, amount: Number(incomeForm.amount) }, authHeaders); setIncomeForm({ source: "Salary", amount: "", description: "" }); await refreshData(); } 
     catch (err) { setError(getError(err)); } finally { setActionLoading(false); } 
   };
+  
   const handleAddBudget = async (e) => { 
     e.preventDefault(); if (actionLoading) return; setActionLoading(true); 
     try { await axios.post(`${API}/budgets/`, { category: budgetForm.category, amount: Number(budgetForm.amount) }, authHeaders); setBudgetForm({ category: "food", amount: "" }); await refreshData(); } 
     catch (err) { setError(getError(err)); } finally { setActionLoading(false); } 
   };
+  
   const handleAddGoal = async (e) => { 
     e.preventDefault(); if (actionLoading) return; setActionLoading(true); 
     try { await axios.post(`${API}/goals/`, { name: goalForm.name, target_amount: Number(goalForm.target_amount), saved_amount: Number(goalForm.saved_amount) || 0 }, authHeaders); setGoalForm({ name: "", target_amount: "", saved_amount: "" }); await refreshData(); } 
     catch (err) { setError(getError(err)); } finally { setActionLoading(false); } 
   };
+  
   const handleAddDebt = async (e) => { 
     e.preventDefault(); if (actionLoading) return; setActionLoading(true); 
     try { await axios.post(`${API}/debts/`, { person_name: debtForm.person_name, amount: Number(debtForm.amount), description: debtForm.description }, authHeaders); setDebtForm({ person_name: "", amount: "", description: "" }); await refreshData(); } 
     catch (err) { setError(getError(err)); } finally { setActionLoading(false); } 
   };
+  
   const handleDelete = async (type, id) => { 
     if (!window.confirm("Delete this record?")) return; 
     try { await axios.delete(`${API}/${type}/${id}/`, authHeaders); await refreshData(); } 
@@ -215,7 +219,6 @@ export default function App() {
       return acc;
     }, {}));
 
-  // --- UI HELPERS (DRIBBBLE STYLE) ---
   const cardClass = "rounded-2xl border border-gray-100 bg-white p-6 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] dark:border-gray-800 dark:bg-gray-900";
   const inputClass = "w-full rounded-xl border border-gray-200 bg-gray-50/50 px-4 py-3 text-gray-900 outline-none transition-all focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:bg-gray-900";
   const buttonClass = "flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 hover:shadow-md disabled:opacity-70";
@@ -455,7 +458,7 @@ export default function App() {
             {error && <div className="mb-6 flex items-start justify-between rounded-xl bg-red-50 p-4 text-sm font-medium text-red-600 dark:bg-red-950/50 dark:text-red-400"><span>{error}</span><button onClick={() => setError("")}><X size={18} /></button></div>}
             {currentPage()}
           </section>
-        </main>
+        </main>  
       </div>
     </div>
   );
